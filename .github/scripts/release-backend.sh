@@ -17,18 +17,48 @@ function_name="$WADE_STACK-rag"
 release_dir=$(mktemp -d)
 trap 'rm -rf -- "$release_dir"' EXIT
 supabase=(npx --yes supabase@3.6.0)
+smoke_origin=${WADE_SMOKE_ORIGIN:-}
+smoke_origin=${smoke_origin%/}
+if [[ -n "$smoke_origin" && ! "$smoke_origin" =~ ^https://[a-z0-9][a-z0-9.-]*(:[1-9][0-9]{0,4})?$ ]]; then
+  printf 'WADE_SMOKE_ORIGIN must be an HTTPS origin.\n' >&2
+  exit 1
+fi
 
 edge_info() {
   curl -fsS --max-time 20 -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-    "https://api.supabase.com/v1/projects/$WADE_SUPABASE_PROJECT/functions/wade"
+    "https://api.supabase.com/v1/projects/$WADE_SUPABASE_PROJECT/functions" |
+    jq -ce 'if type == "array" then first(.[] | select(.slug == "wade" and .status != "REMOVED")) // {}
+      else error("Invalid Supabase function inventory") end'
+}
+edge_revision() {
+  jq -c '[.id, .version]'
 }
 edge_deploy() {
   "${supabase[@]}" functions deploy wade --use-api --no-verify-jwt --remote="$WADE_SUPABASE_PROJECT" --workdir "$1" --yes
 }
 edge_smoke() {
-  [[ "$(edge_info | jq -er '.status')" == ACTIVE ]] &&
-    [[ "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST \
-      "$WADE_SUPABASE_URL/functions/v1/wade")" == 401 ]]
+  local url="$WADE_SUPABASE_URL/functions/v1/wade" status
+  [[ "$(edge_info | jq -er '.status')" == ACTIVE ]] || return 1
+  [[ "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST "$url")" == 401 ]] || return 1
+  if [[ -n "$smoke_origin" ]]; then
+    status=$(curl -sS --max-time 15 -D "$release_dir/edge-headers" -o /dev/null -w '%{http_code}' -X OPTIONS \
+      -H "Origin: $smoke_origin" -H 'Access-Control-Request-Method: POST' "$url") || return 1
+    if [[ "$status" != 204 ]] || ! awk -v expected="$smoke_origin" '
+      tolower($1) == "access-control-allow-origin:" && $2 == expected { found = 1 }
+      END { exit !found }
+    ' < <(tr -d '\r' < "$release_dir/edge-headers"); then
+      printf 'Supabase Edge did not allow the configured smoke-test origin.\n' >&2
+      return 1
+    fi
+  fi
+}
+verify_edge() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if edge_smoke; then return 0; fi
+    if (( attempt < 5 )); then sleep 2; fi
+  done
+  return 1
 }
 alias_info() {
   aws lambda get-alias --function-name "$function_name" --name live --output json
@@ -46,8 +76,14 @@ lambda_check() {
     jq -e --arg sha "$2" '.ready == true and .release == $sha' "$release_dir/check.json" > /dev/null
 }
 
-old_edge=$(edge_info | jq -er '.version')
-[[ "$old_edge" =~ ^[0-9]+$ ]]
+old_edge_info=$(edge_info)
+old_edge=$(jq -r '.version // empty' <<< "$old_edge_info")
+old_edge_revision=$(edge_revision <<< "$old_edge_info")
+if [[ "$old_edge_info" != '{}' ]] &&
+  { [[ ! "$old_edge" =~ ^[1-9][0-9]*$ ]] || ! jq -e '.id | type == "string" and length > 0' <<< "$old_edge_info" > /dev/null; }; then
+  printf 'Unable to identify the existing Supabase Edge revision.\n' >&2
+  exit 1
+fi
 previous_version=
 previous_sha=
 if prior_alias=$(alias_info 2>"$release_dir/alias-error"); then
@@ -58,11 +94,12 @@ elif ! grep -q 'ResourceNotFoundException' "$release_dir/alias-error"; then
   exit 1
 fi
 previous_edge_sha=${previous_sha:-${WADE_EDGE_BASELINE_SHA:-}}
-if [[ ! "$previous_edge_sha" =~ ^[a-f0-9]{40}$ ]] || ! git cat-file -e "$previous_edge_sha:supabase/functions/wade/index.ts"; then
-  printf 'The known-good Supabase Edge source commit is required.\n' >&2
+if [[ -n "$old_edge" ]] &&
+  { [[ ! "$previous_edge_sha" =~ ^[a-f0-9]{40}$ ]] || ! git cat-file -e "$previous_edge_sha:supabase/functions/wade/index.ts"; }; then
+  printf 'The known-good Supabase Edge source commit is required for an existing function.\n' >&2
   exit 1
 fi
-printf 'Previous Lambda version: %s. Previous Supabase Edge version: %s.\n' "${previous_version:-none}" "$old_edge"
+printf 'Previous Lambda version: %s. Previous Supabase Edge version: %s.\n' "${previous_version:-none}" "${old_edge:-none}"
 
 # Migrations expand the schema before either runtime calls the new SQL functions.
 "${supabase[@]}" db push --remote="$WADE_SUPABASE_DB_URL" --skip-vault --yes
@@ -106,11 +143,16 @@ smoke() {
     jq -e --arg sha "$GITHUB_SHA" '.release == $sha' > /dev/null || return 1
   [[ "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST \
     -H 'Content-Type: application/json' --data '{}' "$api_url/internal/ask")" == 401 ]] || return 1
-  edge_smoke
+  verify_edge
 }
 release_edge() {
-  if git diff --quiet "$previous_edge_sha" "$GITHUB_SHA" -- supabase/functions supabase/config.toml; then return 0; fi
-  [[ "$(edge_info | jq -er '.version')" == "$old_edge" ]] || return 1
+  if [[ -n "$old_edge" ]] &&
+    git diff --quiet "$previous_edge_sha" "$GITHUB_SHA" -- supabase/functions supabase/config.toml &&
+    edge_smoke; then return 0; fi
+  if [[ "$(edge_info | edge_revision)" != "$old_edge_revision" ]]; then
+    printf 'Supabase Edge changed during the release. Inspect before publishing.\n' >&2
+    return 1
+  fi
   edge_attempted=true
   edge_deploy "$PWD"
 }
@@ -141,13 +183,20 @@ restore_lambda() {
     printf 'Restored Lambda version %s.\n' "$previous_version"
 }
 restore_edge() {
-  local active
-  active=$(edge_info | jq -er '.version') || return 1
-  if [[ "$active" == "$old_edge" ]]; then return 0; fi
-  [[ "$active" == "$((old_edge + 1))" ]] || return 1
+  local active_info active active_id old_id
+  active_info=$(edge_info) || return 1
+  if [[ "$(edge_revision <<< "$active_info")" == "$old_edge_revision" ]]; then return 0; fi
+  if [[ -z "$old_edge" ]]; then
+    printf 'The first Supabase Edge release has no previous version to restore.\n' >&2
+    return 1
+  fi
+  active=$(jq -er '.version' <<< "$active_info") || return 1
+  active_id=$(jq -er '.id' <<< "$active_info") || return 1
+  old_id=$(jq -er '.id' <<< "$old_edge_info") || return 1
+  [[ "$active_id" == "$old_id" && "$active" == "$((old_edge + 1))" ]] || return 1
   mkdir -p "$release_dir/edge" || return 1
   git archive "$previous_edge_sha" supabase | tar -x -C "$release_dir/edge" || return 1
-  edge_deploy "$release_dir/edge" && edge_smoke &&
+  edge_deploy "$release_dir/edge" && verify_edge &&
     printf 'Restored Supabase Edge source %s.\n' "$previous_edge_sha"
 }
 if [[ "$edge_attempted" == true ]]; then

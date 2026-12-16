@@ -1,12 +1,13 @@
 import { groundAnswer, groundingInstructions, keywordAlternatives, missingAnswer, type Candidate } from "../_shared/grounding.ts";
 import { signRagRequest } from "../_shared/rag-signature.ts";
+import { workspaceOrigins } from "./origins.ts";
 import { RequestError, structuredAnswer, validateKey } from "./providers.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-const allowedOrigins = new Set(["https://wade-rag.web.app", "https://wade-rag.firebaseapp.com", "http://localhost:3000", "http://127.0.0.1:3000"]);
+const allowedOrigins = workspaceOrigins(Deno.env.get("WADE_ALLOWED_ORIGINS"));
 const bucket = db.storage.from("wade-pdfs");
 
 function value<T>(response: { data: T; error: { code?: string; message?: string } | null }): T {
