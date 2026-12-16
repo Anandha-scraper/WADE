@@ -68,9 +68,10 @@ release_sha() {
     --query 'Environment.Variables.WADE_RELEASE_SHA' --output text
 }
 lambda_check() {
-  local error
+  local error payload
+  payload=$(jq -nc --arg operation "${3:-check}" '{operation: $operation}')
   error=$(aws lambda invoke --function-name "$function_name" --qualifier "$1" \
-    --cli-binary-format raw-in-base64-out --payload '{"operation":"check"}' --query FunctionError --output text \
+    --cli-binary-format raw-in-base64-out --payload "$payload" --query FunctionError --output text \
     "$release_dir/check.json") || return 1
   [[ "$error" == None ]] &&
     jq -e --arg sha "$2" '.ready == true and .release == $sha' "$release_dir/check.json" > /dev/null
@@ -143,7 +144,11 @@ smoke() {
     jq -e --arg sha "$GITHUB_SHA" '.release == $sha' > /dev/null || return 1
   [[ "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST \
     -H 'Content-Type: application/json' --data '{}' "$api_url/internal/ask")" == 401 ]] || return 1
-  verify_edge
+  verify_edge || return 1
+  if ! lambda_check live "$GITHUB_SHA" check-embeddings; then
+    printf 'The released Lambda could not get a Supabase embedding.\n' >&2
+    return 1
+  fi
 }
 release_edge() {
   if [[ -n "$old_edge" ]] &&

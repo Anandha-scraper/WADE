@@ -1,3 +1,5 @@
+import { embeddingRequestLimit } from "../_shared/embedding-contract.ts";
+import { internalEmbeddings } from "./embeddings.ts";
 import { groundAnswer, groundingInstructions, keywordAlternatives, missingAnswer, type Candidate } from "../_shared/grounding.ts";
 import { signRagRequest } from "../_shared/rag-signature.ts";
 import { workspaceOrigins } from "./origins.ts";
@@ -290,6 +292,15 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (req.method !== "POST") return new Response(null, { status: 405, headers });
   try {
+    if (new URL(req.url).searchParams.get("embeddings") === "1") {
+      if (!req.headers.has("x-wade-signature") || !req.headers.has("x-wade-timestamp")) {
+        throw new RequestError(401, "WADE request could not be authenticated.");
+      }
+      const secret = Deno.env.get("WADE_RAG_SIGNING_KEY");
+      if (!secret || secret.length < 32) throw new RequestError(503, "Supabase embeddings are unavailable.");
+      const body = new TextDecoder().decode(await boundedBody(req, embeddingRequestLimit));
+      return Response.json(await internalEmbeddings(req.headers, body, secret), { headers });
+    }
     const token = req.headers.get("Authorization")?.match(/^Bearer (.+)$/i)?.[1];
     if (!token) throw new RequestError(401, "Sign in with Google to continue.");
     const { data, error } = await db.auth.getUser(token);

@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
 import { signRagRequest, verifyRagRequest } from "../../supabase/functions/_shared/rag-signature.ts";
+import { embeddingDimensions, embeddingVersion } from "../../supabase/functions/_shared/embedding-contract.ts";
+import { internalEmbeddings } from "../../supabase/functions/wade/embeddings.ts";
 import { groundAnswer } from "../../supabase/functions/_shared/grounding.ts";
 import { handler } from "./index.ts";
 import { extractPdf } from "./indexing.ts";
@@ -59,7 +61,7 @@ test("only current, unmodified Edge requests authenticate to Lambda", async () =
 
 const localUrl = process.env.WADE_TEST_SUPABASE_URL;
 const serviceKey = process.env.WADE_TEST_SUPABASE_SERVICE_KEY;
-test("private PDF reaches Ready and the Lambda returns the correct cited page", {
+test("private PDF indexes with Supabase embeddings and both Groq funding paths cite the correct page", {
   skip: !localUrl || !serviceKey,
 }, async (t) => {
   const url = new URL(localUrl!);
@@ -67,33 +69,38 @@ test("private PDF reaches Ready and the Lambda returns the correct cited page", 
   const db = createClient(url.origin, serviceKey!, { auth: { persistSession: false } });
   process.env.WADE_SUPABASE_URL = url.origin;
   process.env.WADE_SUPABASE_SERVICE_KEY = serviceKey!;
-  process.env.WADE_EMBEDDING_KEY = "fake-embedding";
-  process.env.WADE_RAG_SIGNING_KEY = signingKey;
+  const nativeSigningKey = process.env.WADE_TEST_GTE_SIGNING_KEY;
+  const integrationSigningKey = nativeSigningKey ?? signingKey;
+  process.env.WADE_RAG_SIGNING_KEY = integrationSigningKey;
   const originalFetch = globalThis.fetch;
   const fundingKeys = new Set<string>();
+  let groqQuotaReached = false;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const request = new URL(input instanceof Request ? input.url : input);
-    if (request.origin === url.origin) return originalFetch(input, init);
-    assert.equal(request.origin, "https://api.openai.com");
-    const body = JSON.parse(String(init?.body));
-    if (request.pathname === "/v1/embeddings") {
-      assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer fake-embedding");
-      assert.equal(body.dimensions, 512);
-      const data = body.input.map((text: string, index: number) => ({
-        index,
-        embedding: Array.from({ length: 512 }, (_, dim) =>
-          Number(dim === (/observatory/i.test(text) ? 0 : 1))),
-      }));
-      return Response.json({ data });
+    if (request.origin === url.origin) {
+      if (!nativeSigningKey && request.pathname === "/functions/v1/wade" && request.searchParams.get("embeddings") === "1") {
+        assert.equal(init?.method, "POST");
+        const result = await internalEmbeddings(new Headers(init?.headers), String(init?.body), integrationSigningKey, async (text) =>
+          Array.from({ length: embeddingDimensions }, (_, dim) => Number(dim === (/observatory/i.test(text) ? 0 : 1)))
+        );
+        return Response.json(result);
+      }
+      return originalFetch(input, init);
     }
-    assert.equal(request.pathname, "/v1/responses");
+    assert.equal(request.origin, "https://api.groq.com");
+    assert.equal(request.pathname, "/openai/v1/chat/completions");
+    if (groqQuotaReached) return new Response(null, { status: 429 });
     fundingKeys.add(new Headers(init?.headers).get("Authorization") ?? "");
-    const { excerpts } = JSON.parse(body.input);
-    const proof = excerpts.find((excerpt: { body: string }) => excerpt.body.includes(phrase));
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.model, inputModel);
+    const { question, excerpts } = JSON.parse(body.messages.find((message: { role: string }) => message.role === "user").content);
+    const proof = /observatory/i.test(question)
+      ? excerpts.find((excerpt: { body: string }) => excerpt.body.includes(phrase))
+      : undefined;
     const data = proof
       ? { status: "supported", answer: "1984", citations: [proof.id] }
       : { status: "insufficient", answer: "The PDF does not say.", citations: [] };
-    return Response.json({ model: inputModel, output: [{ content: [{ type: "output_text", text: JSON.stringify(data) }] }] });
+    return Response.json({ model: inputModel, choices: [{ message: { content: JSON.stringify(data) } }] });
   });
 
   function success<T>(result: { data: T; error: { message: string } | null }): NonNullable<T> {
@@ -104,7 +111,7 @@ test("private PDF reaches Ready and the Lambda returns the correct cited page", 
 
   const users: string[] = [];
   let objectPath: string | undefined;
-  const inputModel = "gpt-4.1-mini";
+  const inputModel = "openai/gpt-oss-20b";
   const addUser = async () => {
     const result = await db.auth.admin.createUser({ email: `${randomUUID()}@example.test`, email_confirm: true });
     assert.equal(result.error, null, result.error?.message);
@@ -118,7 +125,7 @@ test("private PDF reaches Ready and the Lambda returns the correct cited page", 
     const actor = await addUser();
     const other = await addUser();
     assert.equal((await db.from("wade_admins").insert({ user_id: actor })).error, null);
-    for (const [funding, key] of [["personal", "sk-personal-test"], ["shared", "sk-shared-test"]]) {
+    for (const [funding, key] of [["personal", "gsk_personal_test"], ["shared", "gsk_shared_test"]]) {
       assert.equal((await db.rpc("wade_key", { actor, funding, operation: "save", new_key: key, new_model: inputModel })).error, null);
     }
     assert.equal((await db.from("wade_settings").update({ rag_enabled: true, shared_open: true }).eq("id", true)).error, null);
@@ -133,13 +140,15 @@ test("private PDF reaches Ready and the Lambda returns the correct cited page", 
     success(await db.storage.from("wade-pdfs").upload(objectPath, pdf, { contentType: "application/pdf" }));
     success(await db.rpc("wade_write", { actor, action: "file_uploaded", payload: { id } }));
     assert.deepEqual(await handler({ operation: "index" }), { release: "local", status: "indexed" });
-    assert.equal(success(await db.from("wade_files").select("status").eq("id", id).single()).status, "Ready");
+    assert.deepEqual(await handler({ operation: "check-embeddings" }), { release: "local", ready: true });
+    const indexed = success(await db.from("wade_files").select("status,rag_model").eq("id", id).single());
+    assert.deepEqual(indexed, { status: "Ready", rag_model: embeddingVersion });
 
     const ask = async (owner: string, funding: "personal" | "shared", question: string) => {
       const body = JSON.stringify({ actor: owner, subjectId: subject, question, model: inputModel, funding });
       const result = await handler({
         requestContext: { http: { method: "POST", path: "/internal/ask" } }, body,
-        headers: await signRagRequest(signingKey, body),
+        headers: await signRagRequest(integrationSigningKey, body),
       });
       assert.ok("statusCode" in result);
       return { status: result.statusCode, body: JSON.parse(result.body) };
@@ -152,7 +161,10 @@ test("private PDF reaches Ready and the Lambda returns the correct cited page", 
       assert.equal(result.body.answer.sources[0].page, 2);
       assert.equal(result.body.answer.sources[0].excerpt, phrase);
     }
-    assert.deepEqual([...fundingKeys].sort(), ["Bearer sk-personal-test", "Bearer sk-shared-test"]);
+    assert.deepEqual([...fundingKeys].sort(), ["Bearer gsk_personal_test", "Bearer gsk_shared_test"]);
+    groqQuotaReached = true;
+    assert.equal((await ask(actor, "personal", "observatory")).status, 429);
+    groqQuotaReached = false;
     assert.equal((await ask(other, "shared", "observatory")).status, 404);
     assert.equal((await ask(actor, "personal", "rainfall")).body.answer.status, "insufficient");
     success(await db.rpc("wade_write", { actor, action: "file_delete", payload: { id } }));

@@ -6,7 +6,7 @@ alter table public.wade_settings
   add column rag_global_daily_bytes integer not null default 6000000 check (rag_global_daily_bytes >= rag_account_daily_bytes);
 
 alter table public.wade_files add column rag_model text;
-alter table public.wade_chunks add column embedding extensions.vector(512);
+alter table public.wade_chunks add column embedding extensions.vector(384);
 
 create table public.wade_index_jobs (
   file_id uuid primary key references public.wade_files on delete cascade,
@@ -17,7 +17,7 @@ create table public.wade_index_jobs (
 );
 create index wade_index_jobs_available on public.wade_index_jobs(available_at, file_id) where not finished;
 
--- Keep a separate ledger for owner-funded embeddings. Generation retains its existing funding and limits.
+-- Track Supabase embedding use separately from answer generation and its funding limits.
 create table public.wade_embedding_usage (
   day date not null,
   user_id uuid not null references auth.users on delete cascade,
@@ -135,7 +135,7 @@ begin
   if item.status not in ('Ready', 'Processing') or page_count is null or page_count not between 1 and 100
     or passages is null or jsonb_array_length(passages) not between 1 and 180
     or exists (
-      select 1 from jsonb_to_recordset(passages) as p(page integer, body text, embedding extensions.vector(512))
+      select 1 from jsonb_to_recordset(passages) as p(page integer, body text, embedding extensions.vector(384))
       where p.page is null or p.page not between 1 and page_count or p.body is null
         or char_length(p.body) not between 1 and 1800 or p.embedding is null
         or extensions.vector_norm(p.embedding) = 0
@@ -153,8 +153,8 @@ begin
   delete from public.wade_chunks where file_id = file;
   insert into public.wade_chunks(file_id, page, body, embedding)
     select file, p.page, p.body, p.embedding
-    from jsonb_to_recordset(passages) as p(page integer, body text, embedding extensions.vector(512));
-  update public.wade_files set status = 'Ready', pages = page_count, error = null, rag_model = 'text-embedding-3-small:512'
+    from jsonb_to_recordset(passages) as p(page integer, body text, embedding extensions.vector(384));
+  update public.wade_files set status = 'Ready', pages = page_count, error = null, rag_model = 'gte-small:384'
     where id = file;
   update public.wade_index_jobs set finished = true, lease = null where file_id = file;
   if item.replaces is not null then
@@ -193,7 +193,7 @@ end;
 $$;
 
 create function public.wade_retrieve_hybrid(
-  actor uuid, subject uuid, question text, query_embedding extensions.vector(512), fallback_question text default ''
+  actor uuid, subject uuid, question text, query_embedding extensions.vector(384), fallback_question text default ''
 )
 returns table(id uuid, file_id uuid, page integer, body text, name text)
 language sql stable set search_path = '' as $$
@@ -212,7 +212,7 @@ language sql stable set search_path = '' as $$
   ), semantic as (
     select c.id, row_number() over (order by c.embedding operator(extensions.<=>) query_embedding, c.id) as rank
     from vault_chunks c
-    where c.rag_model = 'text-embedding-3-small:512' and c.embedding operator(extensions.<=>) query_embedding <= 0.65
+    where c.rag_model = 'gte-small:384' and c.embedding operator(extensions.<=>) query_embedding <= 0.65
     order by rank limit 20
   ), scores as (
     select id, sum(1.0 / (60 + rank)) as score

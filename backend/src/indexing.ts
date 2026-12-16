@@ -1,3 +1,4 @@
+import { embeddingBatchSize } from "../../supabase/functions/_shared/embedding-contract.ts";
 import { RequestError } from "../../supabase/functions/wade/providers.ts";
 import type { Database, Passage } from "./database.ts";
 import type { Embed } from "./embedding.ts";
@@ -50,8 +51,8 @@ export async function indexNext(
     const bytes = chunks.reduce((total, chunk) => total + Buffer.byteLength(chunk.body), 0);
     await db.reserveEmbedding(job.user_id, bytes);
     const passages: Passage[] = [];
-    for (let offset = 0; offset < chunks.length; offset += 32) {
-      const batch = chunks.slice(offset, offset + 32);
+    for (let offset = 0; offset < chunks.length; offset += embeddingBatchSize) {
+      const batch = chunks.slice(offset, offset + embeddingBatchSize);
       const vectors = await embed(batch.map((chunk) => chunk.body));
       passages.push(...batch.map((chunk, index) => ({ ...chunk, embedding: vectors[index] })));
     }

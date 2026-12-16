@@ -1,35 +1,31 @@
+import {
+  embeddingSignatureBody,
+  embeddingVersion,
+  isEmbeddingVector,
+} from "../../supabase/functions/_shared/embedding-contract.ts";
+import { signRagRequest } from "../../supabase/functions/_shared/rag-signature.ts";
 import { RequestError } from "../../supabase/functions/wade/providers.ts";
 
-const dimensions = 512;
-
-export function openAIEmbedding(key: string, transport: typeof fetch = fetch) {
-  return async (texts: string[]): Promise<number[][]> => {
-    const response = await transport("https://api.openai.com/v1/embeddings", {
+export function supabaseEmbedding(url: string, signingKey: string, transport: typeof fetch = fetch) {
+  const endpoint = new URL("/functions/v1/wade?embeddings=1", url);
+  return async (texts: string[], timeout = 8000): Promise<number[][]> => {
+    const body = JSON.stringify({ texts });
+    const response = await transport(endpoint, {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "text-embedding-3-small", dimensions, input: texts, encoding_format: "float" }),
-      signal: AbortSignal.timeout(6000),
+      headers: { ...await signRagRequest(signingKey, embeddingSignatureBody(body)), "Content-Type": "application/json" },
+      body,
+      redirect: "error",
+      signal: AbortSignal.timeout(timeout),
     }).catch(() => null);
-    if (!response?.ok) throw new RequestError(503, "The embedding provider is temporarily unavailable.");
+    if (!response?.ok) throw new RequestError(503, "Supabase embeddings are temporarily unavailable.");
     const result = await response.json().catch(() => null);
-    const items = result?.data;
-    if (!Array.isArray(items) || items.length !== texts.length) {
-      throw new RequestError(503, "The embedding provider returned an incomplete result.");
+    const vectors = result?.embeddings;
+    if (result?.model !== embeddingVersion || !Array.isArray(vectors) ||
+      vectors.length !== texts.length || !vectors.every(isEmbeddingVector)) {
+      throw new RequestError(503, "Supabase returned an invalid embedding result.");
     }
-
-    const vectors = new Map<number, number[]>();
-    for (const item of items) {
-      const vector = item?.embedding;
-      if (!Number.isInteger(item?.index) || item.index < 0 || item.index >= texts.length || vectors.has(item.index) ||
-        !Array.isArray(vector) || vector.length !== dimensions ||
-        !vector.every((element: unknown) => typeof element === "number" && Number.isFinite(element)) ||
-        vector.every((element: number) => element === 0)) {
-        throw new RequestError(503, "The embedding provider returned an invalid result.");
-      }
-      vectors.set(item.index, vector);
-    }
-    return texts.map((_, index) => vectors.get(index)!);
+    return vectors;
   };
 }
 
-export type Embed = ReturnType<typeof openAIEmbedding>;
+export type Embed = ReturnType<typeof supabaseEmbedding>;

@@ -3,7 +3,6 @@ import { z } from "zod";
 
 const schema = z.object({
   supabaseServiceKey: z.string().min(1),
-  embeddingKey: z.string().min(1),
   requestSigningKey: z.string().min(32),
 });
 export type RuntimeSecrets = z.infer<typeof schema>;
@@ -18,7 +17,6 @@ export async function runtimeSecrets() {
       { abortSignal: AbortSignal.timeout(3000) })).SecretString ?? "{}")
     : {
       supabaseServiceKey: process.env.WADE_SUPABASE_SERVICE_KEY,
-      embeddingKey: process.env.WADE_EMBEDDING_KEY,
       requestSigningKey: process.env.WADE_RAG_SIGNING_KEY,
     };
   const result = schema.safeParse(input);
