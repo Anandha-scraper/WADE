@@ -17,6 +17,7 @@ const modelLabels: Record<string, string> = {
   "gpt-4o-mini": "OpenAI · GPT-4o mini",
   "claude-haiku-4-5": "Anthropic · Claude Haiku 4.5",
   "gemini-3.1-flash-lite": "Google · Gemini 3.1 Flash-Lite",
+  "openai/gpt-oss-20b": "Groq · GPT-OSS 20B",
   "llama-3.3-70b-versatile": "Groq · Llama 3.3 70B",
   "llama-3.1-8b-instant": "Groq · Llama 3.1 8B",
 };

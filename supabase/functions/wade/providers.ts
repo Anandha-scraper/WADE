@@ -2,7 +2,7 @@ export const modelOptions = {
   OpenAI: ["gpt-4.1-mini", "gpt-4.1-nano", "gpt-4o-mini"],
   Anthropic: ["claude-haiku-4-5"],
   Gemini: ["gemini-3.1-flash-lite"],
-  Groq: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+  Groq: ["openai/gpt-oss-20b"],
 } as const;
 
 export type Provider = keyof typeof modelOptions;
@@ -44,7 +44,8 @@ export async function structuredAnswer(
   transport: typeof fetch = fetch,
 ) {
   const provider = detectProvider(key);
-  if (!(modelOptions[provider] as readonly string[]).includes(model)) {
+  const legacyGroqModel = provider === "Groq" && ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"].includes(model);
+  if (!(modelOptions[provider] as readonly string[]).includes(model) && !legacyGroqModel) {
     throw new RequestError(409, "This model is unavailable for the selected connection. Save your key again to select a supported model.");
   }
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -77,7 +78,9 @@ export async function structuredAnswer(
     case "Groq":
       endpoint = "https://api.groq.com/openai/v1/chat/completions";
       Object.assign(headers, bearer);
-      body = { model, max_completion_tokens: maxTokens, response_format: { type: "json_object" },
+      body = { model, max_completion_tokens: maxTokens,
+        ...(legacyGroqModel ? { response_format: { type: "json_object" } } : { reasoning_effort: "low",
+          response_format: { type: "json_schema", json_schema: { name: "grounded_answer", strict: true, schema: answerSchema } } }),
         messages: [{ role: "system", content: `${instructions} Return a JSON object matching this schema: ${JSON.stringify(answerSchema)}` },
           { role: "user", content: input }] };
       break;
@@ -118,7 +121,7 @@ export async function validateKey(key: string, transport: typeof fetch = fetch) 
   const candidates = modelOptions[provider];
   for (const [index, model] of candidates.entries()) {
     try {
-      await structuredAnswer(key, model, 'Return an insufficient answer with text "OK" and no citations.', "Connection validation.", 160, transport);
+      await structuredAnswer(key, model, 'Return an insufficient answer with text "OK" and no citations.', "Connection validation.", 384, transport);
       return { provider, model };
     } catch (error) {
       if (!(error instanceof RequestError) || error.status !== 404 || index === candidates.length - 1) throw error;
