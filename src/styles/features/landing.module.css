@@ -19,6 +19,7 @@
 .brand img { width: 142px; height: auto; }
 .landing { width: min(100%, 1320px); margin: auto; padding: clamp(30px, 4vw, 46px) clamp(22px, 3.4vw, 44px) 30px; }
 .hero { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); align-items: center; gap: clamp(30px, 6vw, 82px); }
+.hero > * { min-width: 0; }
 .hero > :first-child { animation: rise-in 520ms ease-out both; }
 .hero > :last-child { animation: rise-in 600ms 70ms ease-out both; }
 .hero h1 { font: 400 clamp(58px, 6vw, 88px)/.94 var(--serif); letter-spacing: -.035em; margin: 13px 0 15px; }
@@ -30,7 +31,7 @@
 .preview h2 { font-size: clamp(16px, 1.45vw, 20px); margin: 2px 0 13px; }
 .source { display: flex; align-items: center; gap: 10px; margin-top: 11px; }
 .source small { display: block; color: var(--color-muted); }
-.source > :last-child { margin-left: auto; text-align: right; }
+.source > :last-child { min-width: 0; margin-left: auto; text-align: right; overflow-wrap: anywhere; }
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--color-border); margin-top: clamp(30px, 3.5vw, 44px); }
 .step { padding: 18px clamp(14px, 1.5vw, 24px) 19px; border-right: 1px solid var(--color-border); transition: background var(--motion-normal) ease; animation: rise-in 480ms ease-out both; }
 .step:nth-child(2) { animation-delay: 70ms; }
@@ -70,6 +71,13 @@
   .hero { gap: 28px; }
   .hero h1 { font-size: clamp(56px, 7.1vw, 74px); }
   .landing { padding-inline: 27px; }
+}
+@media (min-width: 768px) and (max-width: 1366px) {
+  .header { padding-inline: clamp(16px, 2vw, 26px); }
+  .landing { width: 100%; max-width: none; padding-inline: clamp(18px, 2vw, 28px); }
+  .hero { gap: clamp(18px, 3vw, 36px); }
+  .preview { padding: clamp(15px, 1.7vw, 22px); }
+  .features { gap: 12px; }
 }
 @media (max-width: 767px) {
   .header { min-height: 62px; height: auto; flex-wrap: wrap; row-gap: 8px; padding: 10px 15px; }
