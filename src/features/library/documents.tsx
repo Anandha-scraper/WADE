@@ -23,7 +23,9 @@ export function DocumentsRoute() {
   return <Documents key={JSON.stringify([subject, fileId, upload, page])} subject={subject} fileId={fileId} upload={upload} page={page} />;
 }
 
-function DocumentDetail({ file, page, close, replace }: { file: Material; page: number; close: () => void; replace: () => void }) {
+function DocumentDetail({ file, page, close, replace, serverIndex }: {
+  file: Material; page: number; close: () => void; replace: () => void; serverIndex?: boolean;
+}) {
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -52,7 +54,7 @@ function DocumentDetail({ file, page, close, replace }: { file: Material; page: 
             : <>
               <Button variant="danger" onClick={() => setRemoving(true)}>Remove PDF</Button>
               {file.status !== "Uploading" && <Button disabled={busy} onClick={() => run(async () => setUrl(await workspace.fileUrl(file.id)))}>Get PDF link</Button>}
-              {["Failed", "Processing"].includes(file.status) && <Button disabled={busy} onClick={() => run(() => indexPdf(file.id))}>{busy ? "Working…" : "Process PDF"}</Button>}
+              {["Failed", "Processing"].includes(file.status) && <Button disabled={busy} onClick={() => run(() => serverIndex ? workspace.mutate("file_process", { id: file.id }) : indexPdf(file.id))}>{busy ? "Working…" : "Process PDF"}</Button>}
               {(file.status === "Ready") && <Button onClick={replace}>Replace PDF</Button>}
             </>}
         </div>
@@ -62,7 +64,7 @@ function DocumentDetail({ file, page, close, replace }: { file: Material; page: 
 }
 
 export function Documents({ subject, fileId, upload, page }: { subject?: string; fileId?: string; upload: boolean; page: number }) {
-  const { subjects, materials, limits } = useWorkspace();
+  const { subjects, materials, limits, serverIndex } = useWorkspace();
   const [filter, setFilter] = useState(subject ?? "");
   const [status, setStatus] = useState("");
   const [query, setQuery] = useState("");
@@ -99,15 +101,17 @@ export function Documents({ subject, fileId, upload, page }: { subject?: string;
     if (chosen.size > limits.fileBytes) return setError(`Choose a PDF that is ${formatSize(limits.fileBytes)} or smaller.`);
     setReading(true);
     try {
-      const { id } = await workspace.upload(chosen, subjectId, replacementId || undefined);
+      const { id, serverIndex: queued } = await workspace.upload(chosen, subjectId, replacementId || undefined);
       setFilter(subjectId);
       setStatus("");
       setQuery("");
       setUploading(false);
       setProvidedFile(null);
-      setFeedback(`${chosen.name} uploaded. Extracting text…`);
-      void indexPdf(id, chosen).then(() => setFeedback(`${chosen.name} is ready.`),
-        (failure: Error) => setFeedback(failure.message));
+      setFeedback(queued ? `${chosen.name} uploaded for processing.` : `${chosen.name} uploaded. Extracting text…`);
+      if (!queued) {
+        void indexPdf(id, chosen).then(() => setFeedback(`${chosen.name} is ready.`),
+          (failure: Error) => setFeedback(failure.message));
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "The upload failed.");
     } finally {
@@ -131,8 +135,8 @@ export function Documents({ subject, fileId, upload, page }: { subject?: string;
       {feedback && <p className={css.feedback} role="status">{feedback}</p>}
       <div className={css.toolbar}>
         <SearchField label="Search documents" value={query} onChange={setQuery} />
-        <select className={ui.control} aria-label="Filter by subject" value={filter} onChange={(event) => setFilter(event.target.value)}>
-          <option value="">All subjects</option>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        <select className={ui.control} aria-label="Filter by vault" value={filter} onChange={(event) => setFilter(event.target.value)}>
+          <option value="">All vaults</option>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
         <select className={ui.control} aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="">All statuses</option>{statuses.map((item) => <option key={item}>{item}</option>)}
@@ -140,20 +144,20 @@ export function Documents({ subject, fileId, upload, page }: { subject?: string;
       </div>
       {shown.length ? <div className={css.tableWrap}>
         <table className={css.table} aria-label="Documents">
-          <thead><tr>{["Document", "Subject", "Size", "Pages", "Status", "Actions"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <thead><tr>{["Document", "Vault", "Size", "Pages", "Status", "Actions"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
           <tbody>{shown.map((file) => <tr key={file.id}>
             <td className={css.fileName}><strong>{file.name}</strong><small>PDF</small></td>
-            <td data-label="Subject">{subjects.find((item) => item.id === file.subjectId)?.name ?? "Unavailable"}</td>
+            <td data-label="Vault">{subjects.find((item) => item.id === file.subjectId)?.name ?? "Unavailable"}</td>
             <td data-label="Size">{formatSize(file.size)}</td><td data-label="Pages">{file.pages ?? "—"}</td>
             <td data-label="Status"><Badge tone={file.status === "Ready" ? "success" : file.status === "Failed" ? "failure" : "warning"}>{file.status}</Badge></td>
             <td><button className={ui.textButton} type="button" aria-label={`View ${file.name}`} onClick={() => setDetail(file.id)}>{file.status === "Ready" ? "Open" : "Details"}</button></td>
           </tr>)}</tbody>
         </table></div>
         : <Empty title="No documents found" detail="Try a different search or clear your filters." />}
-      {inspected && <DocumentDetail key={inspected.id} file={inspected} page={page} close={() => setDetail("")} replace={() => { setDetail(""); openUpload(null, inspected); }} />}
+      {inspected && <DocumentDetail key={inspected.id} serverIndex={serverIndex} file={inspected} page={page} close={() => setDetail("")} replace={() => { setDetail(""); openUpload(null, inspected); }} />}
       {uploading && <Dialog title={replacing ? "Replace PDF" : "Add a PDF"} onClose={() => { if (!reading) setUploading(false); }}>
         {subjects.length ? <form className={ui.form} onSubmit={submit}>
-          <label className={ui.field}>Subject
+          <label className={ui.field}>Vault
             <select className={ui.control} name="subject" defaultValue={replacing?.subjectId || filter || subjects[0].id}>
               {subjects.filter((item) => !replacing || item.id === replacing.subjectId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
@@ -164,7 +168,7 @@ export function Documents({ subject, fileId, upload, page }: { subject?: string;
           <p className={css.formHelp}>Use a text-based PDF with at most 100 pages. Keep this tab open while WADE extracts the text.</p>
           {error && <p role="alert" className={ui.error}>{error}</p>}
           <div className={ui.formActions}><Button onClick={() => setUploading(false)} disabled={reading}>Cancel</Button><Button variant="primary" type="submit" disabled={reading}>{reading ? "Reading PDF…" : replacing ? "Replace PDF" : "Add PDF"}</Button></div>
-        </form> : <Empty title="Create a subject first" detail="A PDF needs a subject to appear in the library."><Link href="/subjects" className={ui.textButton}>Go to subjects</Link></Empty>}
+        </form> : <Empty title="Create a vault first" detail="A PDF needs a vault to appear in the library."><Link href="/vaults" className={ui.textButton}>Go to vaults</Link></Empty>}
       </Dialog>}
     </div>
   );

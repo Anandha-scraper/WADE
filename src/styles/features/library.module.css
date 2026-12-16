@@ -1,4 +1,4 @@
-.page { width: min(100%, 1360px); margin-inline: auto; padding: 40px clamp(26px, 3.65vw, 60px) 38px; }
+.page { width: 100%; padding: 32px clamp(18px, 2vw, 28px) 38px; }
 .heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 15px; margin-bottom: 26px; }
 .heading h1 { font: 400 54px/1 var(--serif); letter-spacing: -.026em; margin: 6px 0 8px; }
 .heading h1 em { color: var(--color-primary); }

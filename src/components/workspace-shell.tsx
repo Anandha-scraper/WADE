@@ -13,7 +13,7 @@ import css from "@/styles/layout/workspace.module.css";
 
 const navigation = [
   { href: "/home", label: "Home", icon: Home },
-  { href: "/subjects", label: "Subjects", icon: Folder },
+  { href: "/vaults", label: "Vaults", icon: Folder },
   { href: "/chats", label: "Chats", icon: MessageSquare },
   { href: "/documents", label: "Documents", icon: FileText },
   { href: "/settings/models", label: "AI settings", icon: SlidersHorizontal },
@@ -24,6 +24,7 @@ const navigation = [
 
 function currentItem(path: string, href: string) {
   if (href === "/chats") return path === href || path === "/chat" || path.startsWith("/chat/");
+  if (href === "/vaults" && path === "/subjects") return true;
   if (href === "/settings") return path === href;
   return path === href || path.startsWith(href + "/");
 }
@@ -40,8 +41,8 @@ function SidebarContent({ path, admin, close }: { path: string; admin: boolean; 
         ))}
       </nav>
       {subjects.length > 0 && (
-        <nav aria-label="Your subjects" className={css.navGroup}>
-          <p className={ui.eyebrow}>Your subjects</p>
+        <nav aria-label="Your vaults" className={css.navGroup}>
+          <p className={ui.eyebrow}>Your vaults</p>
           {subjects.map((subject) => {
             const href = subjectHref(subject.id);
             const count = materials.filter(({ subjectId }) => subjectId === subject.id).length;

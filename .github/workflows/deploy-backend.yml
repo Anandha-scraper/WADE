@@ -1,0 +1,181 @@
+name: Deploy backend
+
+on:
+  push:
+    branches: [main, deploy-backend]
+  pull_request:
+    branches: [deploy-backend]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wade-backend-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  # Keep queued releases in order without cancelling an active rollback.
+  queue: max
+
+jobs:
+  promote:
+    name: Reconcile backend promotion
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.WADE_PROMOTION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.WADE_PROMOTION_CLIENT_ID }}
+          private-key: ${{ secrets.WADE_PROMOTION_APP_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+      - run: node .github/scripts/promotion.mjs reconcile backend
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          WADE_PROMOTION_BOT: ${{ vars.WADE_PROMOTION_BOT }}
+
+  check:
+    name: Backend promotion check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      SAM_CLI_TELEMETRY: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --prefix backend
+      - run: npm run --prefix backend check && npm run --prefix backend build
+      - run: node --test .github/scripts/promotion.test.mjs
+      - run: npx --yes deno@2.9.9 check --no-lock supabase/functions/wade/index.ts
+      - run: npx --yes deno@2.9.9 test --no-lock supabase/functions/wade/providers_test.ts
+      - run: |
+          npx --yes supabase@3.6.0 start -x studio,mailpit,imgproxy,edge-runtime,logflare,vector,supavisor,realtime,postgres-meta > /dev/null
+          for suite in supabase/tests/*.sql; do
+            docker exec -i supabase_db_wade psql -U postgres -v ON_ERROR_STOP=1 < "$suite"
+          done
+          local_status=$(npx --yes supabase@3.6.0 status --output json)
+          WADE_TEST_SUPABASE_URL="$(jq -er '.API_URL' <<< "$local_status")" \
+          WADE_TEST_SUPABASE_SERVICE_KEY="$(jq -er '.SERVICE_ROLE_KEY' <<< "$local_status")" npm run --prefix backend test
+      - run: pipx run --spec aws-sam-cli==1.175.0 sam validate --lint --template-file infra/backend.yml
+
+  gate:
+    name: Deployment gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/deploy-backend' && vars.WADE_BACKEND_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      deploy: ${{ steps.gate.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: node .github/scripts/promotion.mjs gate backend
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WADE_PROMOTION_BOT: ${{ vars.WADE_PROMOTION_BOT }}
+
+  build:
+    name: Build backend release
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --prefix backend
+      - run: npm run --prefix backend check && npm run --prefix backend test && npm run --prefix backend build
+      - run: |
+          cp backend/package.json backend/package-lock.json backend/dist/
+          npm ci --prefix backend/dist --omit=dev
+          test "$(du -sb backend/dist | cut -f1)" -lt 262144000
+          tar -czf "$RUNNER_TEMP/wade-backend.tgz" -C backend/dist .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wade-backend
+          path: ${{ runner.temp }}/wade-backend.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Publish AWS and Supabase backend
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: backend-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wade-backend
+          path: ${{ runner.temp }}
+      - run: |
+          mkdir -p backend/dist
+          tar -xzf "$RUNNER_TEMP/wade-backend.tgz" -C backend/dist
+          pipx install aws-sam-cli==1.175.0
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.WADE_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.WADE_AWS_REGION }}
+      - run: bash .github/scripts/release-backend.sh
+        env:
+          SAM_CLI_TELEMETRY: '0'
+          WADE_STACK: ${{ vars.WADE_STACK }}
+          WADE_ARTIFACT_BUCKET: ${{ vars.WADE_ARTIFACT_BUCKET }}
+          WADE_CLOUDFORMATION_ROLE_ARN: ${{ vars.WADE_CLOUDFORMATION_ROLE_ARN }}
+          WADE_RUNTIME_SECRET_ARN: ${{ vars.WADE_RUNTIME_SECRET_ARN }}
+          WADE_WORKER_SCHEDULE: ${{ vars.WADE_WORKER_SCHEDULE }}
+          WADE_EDGE_BASELINE_SHA: ${{ vars.WADE_EDGE_BASELINE_SHA }}
+          WADE_SUPABASE_URL: ${{ vars.WADE_SUPABASE_URL }}
+          WADE_SUPABASE_PROJECT: ${{ vars.WADE_SUPABASE_PROJECT }}
+          WADE_SUPABASE_DB_URL: ${{ secrets.WADE_SUPABASE_DB_URL }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.WADE_SUPABASE_ACCESS_TOKEN }}
+
+  prune:
+    name: Prune old backend deployment runs
+    needs: deploy
+    if: success() && vars.WADE_PRUNE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node .github/scripts/promotion.mjs prune backend
+        env:
+          GH_TOKEN: ${{ github.token }}

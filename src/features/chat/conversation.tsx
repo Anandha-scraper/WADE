@@ -84,7 +84,7 @@ export function Conversation({ id, initialSubject, initialSource }: { id?: strin
     pending.current?.abort();
     pending.current = null;
     setBusy(false);
-    setStatus("Stopped waiting. A request already sent to OpenAI may still finish.");
+    setStatus("Stopped waiting. A request already sent to the provider may still finish.");
     textarea.current?.focus();
   }
 
@@ -95,7 +95,7 @@ export function Conversation({ id, initialSubject, initialSource }: { id?: strin
     setError("");
     setStatus("");
     if (!message) return setError("Enter a question first.");
-    if (!subject) return setError("Choose a subject with study materials.");
+    if (!subject) return setError("Choose a vault with study materials.");
     if (!model) return setError("Choose an available model funding source.");
     if (!navigator.onLine) return setError("You’re offline. Reconnect and send the question again.");
     const controller = new AbortController();
@@ -156,11 +156,11 @@ export function Conversation({ id, initialSubject, initialSource }: { id?: strin
             </header>
             {!turns.length && <section className={css.newPanel} aria-label="Start a conversation">
               {state.subjects.length ? <>
-                <label className={ui.field}>Subject<select className={ui.control} value={activeSubjectId} onChange={(event) => setSelectedSubject(event.target.value)} disabled={busy}>
+                <label className={ui.field}>Vault<select className={ui.control} value={activeSubjectId} onChange={(event) => setSelectedSubject(event.target.value)} disabled={busy}>
                   {state.subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </select></label>
                 <p>{readyFiles} ready PDF{readyFiles === 1 ? "" : "s"} · <Link className={ui.textButton} href={`/documents?subject=${activeSubjectId}&upload=1`}>Add study material</Link></p>
-              </> : <Empty title="Start with a subject" detail="Create a subject before opening a conversation."><ButtonLink href="/subjects">Go to subjects</ButtonLink></Empty>}
+              </> : <Empty title="Start with a vault" detail="Create a vault before opening a conversation."><ButtonLink href="/vaults">Go to vaults</ButtonLink></Empty>}
             </section>}
             {turns.map((turn) => <AnswerMessage key={turn.id} turn={turn}
               active={turn.id === activeTurn?.id ? activeSource?.id : undefined} saved={record?.saved}
@@ -175,7 +175,7 @@ export function Conversation({ id, initialSubject, initialSource }: { id?: strin
             {error && <p className={css.error} role="alert">{error}</p>}
             {status && <p className={css.statusLine} role="status">{status}</p>}
             <div className={css.composer}>
-              <Link href={activeSubjectId ? `/documents?subject=${activeSubjectId}&upload=1` : "/subjects"} className={css.attach} aria-label="Add study material" title="Add study material"><Paperclip /></Link>
+              <Link href={activeSubjectId ? `/documents?subject=${activeSubjectId}&upload=1` : "/vaults"} className={css.attach} aria-label="Add study material" title="Add study material"><Paperclip /></Link>
               <textarea ref={textarea} rows={1} aria-label="Study question" placeholder="Ask anything from your materials…" value={question} maxLength={2000}
                 onChange={(event) => setQuestion(event.target.value)} readOnly={busy}
                 onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !busy) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />

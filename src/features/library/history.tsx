@@ -55,7 +55,7 @@ export function History() {
       {shown.length ? <div className={css.list}>{shown.map((item) =>
         <div className={css.row} key={item.id}>
           <span className={ui.square}><MessageSquare /></span>
-          <div className={css.rowContent}><Link href={conversationHref(item.id)}><strong>{item.title}</strong></Link><small>{subjects.find((subject) => subject.id === item.subjectId)?.name ?? "Subject unavailable"} · {formatDate(item.date)}</small></div>
+          <div className={css.rowContent}><Link href={conversationHref(item.id)}><strong>{item.title}</strong></Link><small>{subjects.find((subject) => subject.id === item.subjectId)?.name ?? "Vault unavailable"} · {formatDate(item.date)}</small></div>
           {item.saved && <Badge tone="blue">Bookmarked</Badge>}
           <div className={css.rowActions}>
             <button className={ui.textButton} type="button" onClick={() => openAction(item.id, "rename")} aria-label={`Rename ${item.title}`}>Rename</button>

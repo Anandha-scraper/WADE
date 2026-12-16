@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Badge, Button, Empty } from "@/components/ui";
 import { PageHeading } from "@/features/library/structure";
-import { modelName, openAIModels, useWorkspace, workspace, type Account } from "@/services/workspace";
+import { modelName, useWorkspace, workspace, type Account } from "@/services/workspace";
 import css from "@/styles/features/settings.module.css";
 import layout from "@/styles/features/library.module.css";
 import ui from "@/styles/ui/primitives.module.css";
@@ -30,9 +30,9 @@ function PolicyEditor() {
     <form key={policy.revision} className={ui.form} onSubmit={save}>
       <input type="hidden" name="revision" defaultValue={policy.revision} />
       <label className={css.check}><input name="open" type="checkbox" defaultChecked={policy.open} disabled={!policy.model || busy} /> Open shared model to all Google-signed-in users</label>
-      {!policy.model && <p>Configure a shared OpenAI model to open access.</p>}
+      {!policy.model && <p>Configure a shared model to open access.</p>}
       <div className={css.two}>
-        <NumberField name="subjects" label="Subjects per workspace" value={limits.subjects} max={50} />
+        <NumberField name="subjects" label="Vaults per workspace" value={limits.subjects} max={50} />
         <NumberField name="files" label="PDFs per workspace" value={limits.files} max={100} />
         <NumberField name="fileMB" label="Maximum PDF size (MB)" value={limits.fileBytes / 1048576} max={20} />
         <NumberField name="accountDaily" label="Shared requests per account per UTC day" value={policy.accountDaily} max={500} />
@@ -59,30 +59,27 @@ export function KeyEditor({ funding }: { funding: "personal" | "shared" }) {
     const form = event.currentTarget;
     const data = new FormData(form);
     setBusy(true);
-    setStatus("Validating the OpenAI key and model…");
+    setStatus("Identifying the provider and validating the key…");
     try {
-      await workspace.mutate("key_save", { funding, key: data.get("key"), model: data.get("model") });
+      const result = await workspace.mutate<{ provider: string; model: string }>("key_save", { funding, key: data.get("key") });
       form.reset();
-      setStatus("OpenAI connection saved.");
+      setStatus(`${result.provider} connected · ${modelName(result.model)}`);
     } catch (failure) { setStatus(failure instanceof Error ? failure.message : "Could not save this key."); }
     finally { setBusy(false); }
   }
   async function remove() {
     setBusy(true);
-    try { await workspace.mutate("key_remove", { funding }); setStatus("OpenAI connection removed."); }
+    try { await workspace.mutate("key_remove", { funding }); setStatus("AI connection removed."); }
     catch (failure) { setStatus(failure instanceof Error ? failure.message : "Could not remove this key."); }
     finally { setBusy(false); }
   }
   return <div className={`${css.panel} ${css.textStack}`}>
-    {connection ? <p><Badge tone="success">Connected</Badge> {modelName(connection.model)} · Key ending in {connection.ending}</p> : <p>No OpenAI connection configured.</p>}
+    {connection ? <p><Badge tone="success">Connected</Badge> {modelName(connection.model)} · Key ending in {connection.ending}</p> : <p>No AI connection configured.</p>}
     <form className={ui.form} onSubmit={save}>
-      <label className={ui.field}>OpenAI API key<input className={ui.control} type="password" name="key" autoComplete="off" spellCheck={false} maxLength={400} required /></label>
-      <label className={ui.field}>Model<select key={connection?.model} className={ui.control} name="model" defaultValue={connection?.model ?? openAIModels[0].id}>
-        {openAIModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
-      </select></label>
-      <p>Saving validates the connection with a short OpenAI request.</p>
+      <label className={ui.field}>API key<input className={ui.control} type="password" name="key" autoComplete="off" spellCheck={false} maxLength={400} required /></label>
+      <p>WADE checks your key with OpenAI, Anthropic, Gemini, or Groq and chooses a supported model.</p>
       <div className={css.selection}>
-        <Button type="submit" variant="primary" disabled={busy}>{connection ? "Replace key and model" : "Validate and save"}</Button>
+        <Button type="submit" variant="primary" disabled={busy}>{connection ? "Replace key" : "Validate and save"}</Button>
         {connection && <Button onClick={() => void remove()} disabled={busy}>Remove connection</Button>}
       </div>
     </form>
@@ -134,7 +131,7 @@ export function Admin() {
         <div className={css.adminAccessRow}><span><strong>Admin-funded model</strong><small>{policy.model ? modelName(policy.model) : "No model configured"}</small></span><Badge tone={policy.open ? "success" : "warning"}>{policy.open ? "Open" : "Closed"}</Badge></div>
       </section>
       <section className={css.adminGroup} aria-labelledby="admin-shared-connection">
-        <header className={css.adminGroupHead}><p className={ui.eyebrow}>Administrator control</p><h2 id="admin-shared-connection">Shared OpenAI connection</h2></header>
+        <header className={css.adminGroupHead}><p className={ui.eyebrow}>Administrator control</p><h2 id="admin-shared-connection">Shared AI connection</h2></header>
         <KeyEditor funding="shared" />
       </section>
       <section className={`${css.adminGroup} ${css.adminWide}`} aria-labelledby="admin-workspace-limits">
