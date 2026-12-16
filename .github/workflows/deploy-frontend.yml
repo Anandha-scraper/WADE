@@ -89,15 +89,17 @@ jobs:
         shell: bash
         run: |
           [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_NUMBER" =~ ^[0-9]+$ ]]
-          runs="repos/$GITHUB_REPOSITORY/actions/workflows/deploy-frontend.yml/runs"
-          latest=$(gh api "$runs?branch=deploy-frontend&event=push&per_page=1" --jq '.workflow_runs[0].run_number // 0')
-          if (( latest > GITHUB_RUN_NUMBER )); then
-            echo "A newer deployment run exists. Skipping cleanup."
-            exit 0
-          fi
-          old_ids=$(gh api --paginate "$runs?branch=deploy-frontend&event=push&status=completed&per_page=100" \
-            --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID and .run_number < $GITHUB_RUN_NUMBER) | .id")
+          actions="repos/$GITHUB_REPOSITORY/actions"
+          workflow_id=$(gh api "$actions/runs/$GITHUB_RUN_ID" --jq '.workflow_id')
+          [[ "$workflow_id" =~ ^[0-9]+$ ]]
+          # Filter locally because the status-filtered endpoint can omit completed runs.
+          old_ids=$(gh api --paginate "$actions/workflows/$workflow_id/runs?per_page=100" \
+            --jq ".workflow_runs[] | select(
+              .head_branch == \"deploy-frontend\" and .event == \"push\" and .status == \"completed\"
+              and .id != $GITHUB_RUN_ID and .run_number < $GITHUB_RUN_NUMBER
+            ) | .id")
           while IFS= read -r id; do
             [[ -n "$id" ]] || continue
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id"
+            gh api --method DELETE "$actions/runs/$id"
+            echo "Deleted deployment run $id"
           done <<< "$old_ids"
