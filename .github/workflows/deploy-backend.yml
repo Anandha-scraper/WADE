@@ -57,8 +57,8 @@ jobs:
       - run: npm ci --prefix backend
       - run: npm run --prefix backend check && npm run --prefix backend build
       - run: node --test .github/scripts/promotion.test.mjs
-      - run: npx --yes deno@2.9.9 check --no-lock supabase/functions/wade/index.ts
-      - run: npx --yes deno@2.9.9 test --no-lock supabase/functions/wade/providers_test.ts
+      - run: npx --yes deno@2.9.9 check --no-lock --node-modules-dir=none supabase/functions/wade/index.ts
+      - run: npx --yes deno@2.9.9 test --no-lock --node-modules-dir=none supabase/functions/wade
       - run: |
           npx --yes supabase@3.6.0 start -x studio,mailpit,imgproxy,edge-runtime,logflare,vector,supavisor,realtime,postgres-meta > /dev/null
           for suite in supabase/tests/*.sql; do
