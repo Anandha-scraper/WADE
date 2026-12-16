@@ -1,0 +1,29 @@
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.panel { background: var(--color-surface); padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md); min-width: 0; }
+.panel h2, .panel h3 { font-size: 15px; margin: 0 0 2px; }
+.panel p { color: var(--color-muted); }
+.panelHeading { display: flex; justify-content: space-between; align-items: flex-start; gap: 9px; margin-bottom: 12px; }
+.choice { display: flex; align-items: flex-start; gap: 8px; padding: 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); min-width: 0; }
+.choice:first-child { background: var(--color-primary-soft); }
+.choice input, .check input { accent-color: var(--color-primary); flex: none; }
+.choice strong, .choice small { display: block; }
+.choice small { color: var(--color-muted); }
+.providerHeader { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.providerIdentity { display: flex; align-items: center; gap: 9px; }
+.providerIdentity p { font-size: 12px; }
+.providerMark { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-sm); display: grid; place-items: center; width: 38px; height: 38px; font-size: 19px; font-weight: 700; flex: none; }
+.providerMeta { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--color-border); margin-top: 13px; padding-top: 11px; }
+.providerMeta span { display: block; font-size: 12px; color: var(--color-muted); }
+.providerButtons { display: flex; justify-content: space-between; gap: 7px 12px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.providerFeedback { margin-top: 8px; padding: 8px 10px; border-left: 2px solid var(--color-primary); background: var(--color-primary-soft); }
+.check { display: flex; align-items: flex-start; gap: 8px; font-weight: 650; }
+.selection { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.textStack { display: grid; gap: 10px; }
+.sharedPanel { margin-top: 13px; }
+.audit { margin: 0; padding-left: 23px; color: var(--color-muted); }
+.audit li + li { margin-top: 6px; }
+@media (max-width: 767px) {
+  .two { grid-template-columns: 1fr; gap: 9px; }
+  .panel { padding: 12px; }
+  .providerButtons :is(a, button) { min-height: 44px; }
+}
