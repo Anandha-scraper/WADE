@@ -10,7 +10,7 @@
 /.playwright-cli/
 /.firebase/
 /firebase-debug*.log
-
+.codex-attachments/
 /gha-creds-*.json
 
 /supabase/.temp/

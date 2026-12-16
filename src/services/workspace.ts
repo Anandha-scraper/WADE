@@ -140,6 +140,7 @@ export const workspace = {
     if (!client) throw new Error("Google sign-in is not configured.");
     const { error } = await client.auth.signInWithOAuth({ provider: "google", options: {
       redirectTo: window.location.origin + "/auth/callback",
+      queryParams: { prompt: "select_account" },
     } });
     if (error) throw new Error(error.message);
   },

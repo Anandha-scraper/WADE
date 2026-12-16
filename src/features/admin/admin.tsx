@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Badge, Button, Empty } from "@/components/ui";
-import { PageHeading, Section } from "@/features/library/structure";
+import { PageHeading } from "@/features/library/structure";
 import { modelName, openAIModels, useWorkspace, workspace, type Account } from "@/services/workspace";
 import css from "@/styles/features/settings.module.css";
 import layout from "@/styles/features/library.module.css";
@@ -124,15 +124,27 @@ function Accounts() {
 export function Admin() {
   const { isAdmin, policy } = useWorkspace();
   if (!isAdmin) return <div className={layout.page}><Empty title="Administrator access required" detail="This area is available to the WADE administrator." /></div>;
-  return <div className={layout.page}>
+  return <div className={`${layout.page} ${css.adminPage}`}>
     <PageHeading label="Administration" title="Access and limits" description="Manage the shared model, workspace limits, and Google sign-in history." />
-    <Section title="Model access">
-      <div className={css.panel}><p><strong>Personal key</strong> · Available to every signed-in account</p>
-        <p><strong>Admin-funded model</strong> · <Badge tone={policy.open ? "success" : undefined}>{policy.open ? "Open" : "Closed"}</Badge> {policy.model ? modelName(policy.model) : "No model configured"}</p>
-      </div>
-    </Section>
-    <Section title="Shared OpenAI connection"><KeyEditor funding="shared" /></Section>
-    <Section title="Workspace limits and sharing"><PolicyEditor /></Section>
-    <Section title="Google account history"><Accounts /></Section>
+    <div className={css.adminGrid}>
+      <section className={`${css.panel} ${css.adminSummary}`} aria-labelledby="admin-model-access">
+        <p className={ui.eyebrow}>Access overview</p>
+        <h2 id="admin-model-access">Model access</h2>
+        <div className={css.adminAccessRow}><span><strong>Personal key</strong><small>Available to every signed-in account</small></span><Badge tone="success">Available</Badge></div>
+        <div className={css.adminAccessRow}><span><strong>Admin-funded model</strong><small>{policy.model ? modelName(policy.model) : "No model configured"}</small></span><Badge tone={policy.open ? "success" : "warning"}>{policy.open ? "Open" : "Closed"}</Badge></div>
+      </section>
+      <section className={css.adminGroup} aria-labelledby="admin-shared-connection">
+        <header className={css.adminGroupHead}><p className={ui.eyebrow}>Administrator control</p><h2 id="admin-shared-connection">Shared OpenAI connection</h2></header>
+        <KeyEditor funding="shared" />
+      </section>
+      <section className={`${css.adminGroup} ${css.adminWide}`} aria-labelledby="admin-workspace-limits">
+        <header className={css.adminGroupHead}><p className={ui.eyebrow}>Workspace policy</p><h2 id="admin-workspace-limits">Limits and sharing</h2></header>
+        <PolicyEditor />
+      </section>
+      <section className={`${css.adminGroup} ${css.adminWide}`} aria-labelledby="admin-account-history">
+        <header className={css.adminGroupHead}><p className={ui.eyebrow}>Recent activity</p><h2 id="admin-account-history">Google account history</h2></header>
+        <Accounts />
+      </section>
+    </div>
   </div>;
 }

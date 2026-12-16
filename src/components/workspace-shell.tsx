@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Activity, ChevronDown, FileText, Folder, Home, Menu, MessageSquare, Plus, Settings, Shield, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { subjectHref } from "@/services/routes";
@@ -57,10 +57,14 @@ function SidebarContent({ path, admin, close }: { path: string; admin: boolean; 
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const path = usePathname();
+  const router = useRouter();
   const frame = useRef<HTMLDivElement>(null);
   const { personal, policy, email, isAdmin, theme, status, error } = useWorkspace();
   const [signOutError, setSignOutError] = useState("");
   const [panel, setPanel] = useState<{ type: "menu" | "account"; path: string } | null>(null);
+  useEffect(() => {
+    if (status === "signed-out") router.replace("/");
+  }, [router, status]);
   useEffect(() => {
     const viewport = window.visualViewport;
     const element = frame.current;
@@ -79,12 +83,20 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const model = personal?.model ?? (policy.open ? policy.model : null);
   const crumb = navigation.find((item) => currentItem(path, item.href))?.label;
   const close = () => setPanel(null);
+  async function signOut() {
+    try {
+      await workspace.signOut();
+      router.replace("/");
+    } catch (failure) {
+      setSignOutError(failure instanceof Error ? failure.message : "Could not sign out.");
+    }
+  }
 
   if (status !== "ready") return <main id="main-content">
-    {status === "loading" ? <p role="status">Loading workspace…</p> :
-      <Empty title={status === "signed-out" ? "Sign in to your workspace" : "Workspace unavailable"} detail={error ?? "Continue with your Google account to open WADE."}>
+    {status === "loading" || status === "signed-out" ? <p role="status">{status === "loading" ? "Loading workspace…" : "Returning to WADE…"}</p> :
+      <Empty title="Workspace unavailable" detail={error ?? "Continue with your Google account to open WADE."}>
         <ButtonLink href="/sign-in" variant="primary">Sign in with Google</ButtonLink>
-        {status === "unavailable" && <Button onClick={() => void workspace.refresh()}>Retry</Button>}
+        <Button onClick={() => void workspace.refresh()}>Retry</Button>
       </Empty>}
   </main>;
 
@@ -118,7 +130,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           <nav aria-label="Account" className={css.accountLinks}>
             <Link href="/settings" onClick={close}>Account settings</Link>
             {isAdmin && <Link href="/admin" onClick={close}>Admin settings</Link>}
-            <Button onClick={() => { void workspace.signOut().catch((failure) => setSignOutError(failure.message)); }}>Sign out</Button>
+            <Button onClick={() => { void signOut(); }}>Sign out</Button>
           </nav>
         </Dialog>
       )}

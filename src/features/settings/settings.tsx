@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowRight, LogOut, Shield } from "lucide-react";
 import { Badge, Button, ButtonLink, Dialog } from "@/components/ui";
@@ -39,6 +40,7 @@ export function Usage() {
 }
 
 export function AccountSettings() {
+  const router = useRouter();
   const { theme, isAdmin, email } = useWorkspace();
   const [clearing, setClearing] = useState(false);
   const [status, setStatus] = useState("");
@@ -52,7 +54,7 @@ export function AccountSettings() {
   }
   return <div className={layout.page}>
     <PageHeading label="Account / Preferences" title={<>Make it <em>yours.</em></>} description={email}
-      action={<Button disabled={busy} onClick={() => act(workspace.signOut)}><LogOut /> Sign out</Button>} />
+      action={<Button disabled={busy} onClick={() => act(async () => { await workspace.signOut(); router.replace("/"); })}><LogOut /> Sign out</Button>} />
     {status && <p role="status">{status}</p>}
     <section className={css.panel}>
       <h2>Appearance</h2>
