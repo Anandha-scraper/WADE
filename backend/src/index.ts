@@ -3,7 +3,7 @@ import { structuredAnswer } from "../../supabase/functions/wade/providers.ts";
 import { answerWorkflow, askInput } from "./answer.ts";
 import { runtimeSecrets } from "./config.ts";
 import { database } from "./database.ts";
-import { openAIEmbedding } from "./embedding.ts";
+import { supabaseEmbedding } from "./embedding.ts";
 import { indexNext } from "./indexing.ts";
 
 type HttpEvent = {
@@ -12,7 +12,7 @@ type HttpEvent = {
   body?: string;
   isBase64Encoded?: boolean;
 };
-type ServiceEvent = { operation: "index" | "check" };
+type ServiceEvent = { operation: "index" | "check" | "check-embeddings" };
 
 const release = process.env.WADE_RELEASE_SHA ?? "local";
 const json = (statusCode: number, body: unknown) => ({
@@ -42,7 +42,8 @@ async function serve(event: HttpEvent) {
   if (!input.success) return json(400, { error: "Invalid WADE request." });
 
   const budget = AbortSignal.timeout(24_000);
-  const db = database(process.env.WADE_SUPABASE_URL!, secrets.supabaseServiceKey, budget);
+  const url = process.env.WADE_SUPABASE_URL!;
+  const db = database(url, secrets.supabaseServiceKey, budget);
   const transport: typeof fetch = (request, init) => fetch(request, {
     ...init,
     signal: AbortSignal.any([budget, init?.signal ?? budget]),
@@ -51,7 +52,7 @@ async function serve(event: HttpEvent) {
     structuredAnswer(key, model, instructions, content, 1024, (request, init) => transport(request, {
       ...init, signal: AbortSignal.any([init?.signal ?? budget, AbortSignal.timeout(16_000)]),
     }));
-  const result = await answerWorkflow(db, openAIEmbedding(secrets.embeddingKey, transport), generate)(input.data);
+  const result = await answerWorkflow(db, supabaseEmbedding(url, secrets.requestSigningKey, transport), generate)(input.data);
   return "error" in result ? json(result.status, { error: result.error }) : json(200, result);
 }
 
@@ -62,15 +63,20 @@ export async function handler(event: HttpEvent | ServiceEvent) {
   }
 
   const secrets = await runtimeSecrets();
-  const db = database(process.env.WADE_SUPABASE_URL!, secrets.supabaseServiceKey);
-  if (event.operation === "check") {
+  const url = process.env.WADE_SUPABASE_URL!;
+  const db = database(url, secrets.supabaseServiceKey);
+  const embed = supabaseEmbedding(url, secrets.requestSigningKey);
+  if (event.operation === "check" || event.operation === "check-embeddings") {
     const settings = await db.settings();
+    if (event.operation === "check-embeddings") {
+      await embed(["WADE embedding health check"], 30_000);
+    }
     return { release, ready: Boolean(settings) };
   }
   if (event.operation !== "index") throw new Error("Unknown WADE background operation.");
   const settings = await db.settings();
   if (!settings.rag_enabled) return { release, status: "disabled" };
-  const status = await indexNext(db, openAIEmbedding(secrets.embeddingKey));
+  const status = await indexNext(db, (texts) => embed(texts, 25_000));
   await db.cleanupDocuments();
   console.info(JSON.stringify({ event: "pdf-index", status, release }));
   return { release, status };

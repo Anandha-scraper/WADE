@@ -1,3 +1,4 @@
+import { embeddingVersion } from "../../supabase/functions/_shared/embedding-contract.ts";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
 import { groundAnswer, groundingInstructions, missingAnswer } from "../../supabase/functions/_shared/grounding.ts";
@@ -58,7 +59,7 @@ export function answerWorkflow(
         const index = await db.evidenceIndex(input.actor, input.subjectId);
         if (!index) return { input, candidates: [] };
         let vector = null;
-        if (index.rag_model === "text-embedding-3-small:512") {
+        if (index.rag_model === embeddingVersion) {
           await db.reserveEmbedding(input.actor, Buffer.byteLength(input.question));
           [vector] = await embed([input.question]);
         }

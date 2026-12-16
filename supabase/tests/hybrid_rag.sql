@@ -11,8 +11,8 @@ declare
   replacement uuid;
   claimed record;
   original_lease uuid;
-  vector_one extensions.vector := ('[1' || repeat(',0', 511) || ']')::extensions.vector;
-  vector_two extensions.vector := ('[0,1' || repeat(',0', 510) || ']')::extensions.vector;
+  vector_one extensions.vector := ('[1' || repeat(',0', 383) || ']')::extensions.vector;
+  vector_two extensions.vector := ('[0,1' || repeat(',0', 382) || ']')::extensions.vector;
   valid_passages jsonb := jsonb_build_array(
     jsonb_build_object('page', 1, 'body', 'Celestial observatory', 'embedding', vector_one::text::jsonb),
     jsonb_build_object('page', 2, 'body', 'Thermal diffusion', 'embedding', vector_two::text::jsonb)
