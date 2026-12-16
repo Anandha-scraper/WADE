@@ -5,9 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, FileText, Folder, MessageSquare, Plus, Trash2, Upload } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Badge, Button, ButtonLink, Dialog, Empty } from "@/components/ui";
-import { providers } from "@/mocks/fixtures";
-import { conversationHref, subjectHref } from "@/services/demo-routes";
-import { limits, useWorkspace, workspace } from "@/services/workspace";
+import { conversationHref, subjectHref } from "@/services/routes";
+import { formatDate, modelName, useWorkspace, workspace } from "@/services/workspace";
 import type { Conversation, Subject } from "@/services/workspace-types";
 import { PageHeading, Section, Stat } from "./structure";
 import css from "@/styles/features/library.module.css";
@@ -28,13 +27,11 @@ function SubjectCard({ subject }: { subject: Subject }) {
 function RecentList({ conversations }: { conversations: Conversation[] }) {
   const { subjects } = useWorkspace();
   return <div className={css.list}>{conversations.map((conversation) => {
-    const count = conversation.turns.at(-1)?.answer.sources.length ?? 0;
     const subject = subjects.find((item) => item.id === conversation.subjectId);
     return (
       <Link href={conversationHref(conversation.id)} key={conversation.id} className={`${css.row} ${css.rowAction}`}>
         <span className={ui.square}><MessageSquare /></span>
-        <span className={css.rowContent}><strong>{conversation.title}</strong><small>{subject?.name ?? "Subject"} · {conversation.date}</small></span>
-        {count > 0 && <Badge tone="blue">{count} citation{count === 1 ? "" : "s"}</Badge>}
+        <span className={css.rowContent}><strong>{conversation.title}</strong><small>{subject?.name ?? "Subject"} · {formatDate(conversation.date)}</small></span>
       </Link>
     );
   })}</div>;
@@ -42,13 +39,12 @@ function RecentList({ conversations }: { conversations: Conversation[] }) {
 
 export function StudyHome() {
   const state = useWorkspace();
-  const { subjects, conversations, materials, modelId } = state;
-  const count = materials.filter((file) => file.status !== "Failed").length;
-  const provider = providers.find((item) => item.modelId === modelId);
-  const connected = provider && state.connections.some((item) => item.providerId === provider.id && item.valid);
+  const { subjects, conversations, materials, limits, personal, policy } = state;
+  const count = materials.length;
+  const model = personal?.model ?? (policy.open ? policy.model : null);
   return (
     <div className={css.page}>
-      <PageHeading label="Your study space · Demo" title={<>What are you <em>learning?</em></>} description="Pick up where you left off, or start from a new source."
+      <PageHeading label="Your study space" title={<>What are you <em>learning?</em></>} description="Pick up where you left off, or start from a new source."
         action={<ButtonLink href="/chat" variant="primary"><Plus /> New conversation</ButtonLink>} />
       {subjects.length ? <div className={`${css.grid} ${css.subjectList}`}>{subjects.map((subject) => <SubjectCard subject={subject} key={subject.id} />)}</div>
         : <Empty title="Create your first subject" detail="Group course materials so you can study them together."><ButtonLink href="/subjects">Go to subjects</ButtonLink></Empty>}
@@ -59,7 +55,7 @@ export function StudyHome() {
         <div className={`${css.grid} ${css.quotas}`}>
           <Stat label="Subjects" value={`${subjects.length} / ${limits.subjects}`} detail="Subject folders" progress={{ value: subjects.length, max: limits.subjects }} />
           <Stat label="Documents" value={`${count} / ${limits.files}`} detail="Active PDFs" progress={{ value: count, max: limits.files }} />
-          <Stat label="Model funding" value={connected ? "My key" : "Unavailable"} detail={connected ? provider.model + " · Sample connection" : "Choose a sample model in AI settings"} />
+          <Stat label="Model funding" value={personal ? "My key" : model ? "Shared" : "Unavailable"} detail={model ? modelName(model) : "Set up a personal key in AI settings"} />
         </div>
       </Section>
     </div>
@@ -69,19 +65,19 @@ export function StudyHome() {
 function CreateSubject({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [error, setError] = useState("");
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const data = new FormData(event.currentTarget);
-    const name = String(data.get("name") ?? "").trim();
-    const description = String(data.get("description") ?? "").trim();
-    const { subjects } = workspace.getSnapshot();
-    if (!name) return setError("Enter a name for this subject.");
-    if (subjects.length >= limits.subjects) return setError("The demo allows three subjects. Remove a subject to create another.");
-    if (subjects.some((subject) => subject.name.toLowerCase() === name.toLowerCase())) return setError("A subject with this name already exists.");
-    const id = crypto.randomUUID();
-    workspace.update((state) => ({ ...state, subjects: [...state.subjects, { id, name, description }] }));
-    onClose();
-    router.push(subjectHref(id));
+    setBusy(true);
+    setError("");
+    try {
+      const { id } = await workspace.mutate<{ id: string }>("subject_create", { name: data.get("name"), description: data.get("description") });
+      onClose();
+      router.push(subjectHref(id));
+    } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not create the subject."); }
+    finally { setBusy(false); }
   }
 
   return <Dialog title="Create subject" onClose={onClose}>
@@ -89,7 +85,7 @@ function CreateSubject({ onClose }: { onClose: () => void }) {
       <label className={ui.field}>Subject name<input className={ui.control} name="name" required maxLength={80} /></label>
       <label className={ui.field}>Description <textarea className={ui.control} name="description" rows={3} maxLength={180} /></label>
       {error && <p className={ui.error} role="alert">{error}</p>}
-      <div className={ui.formActions}><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit">Create subject</Button></div>
+      <div className={ui.formActions}><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" disabled={busy}>Create subject</Button></div>
     </form>
   </Dialog>;
 }
@@ -126,20 +122,22 @@ export function SubjectDetail({ id }: { id: string }) {
   const router = useRouter();
   const { subjects, materials, conversations } = useWorkspace();
   const [confirm, setConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
   const subject = subjects.find((item) => item.id === id);
-  if (!subject) return <div className={css.page}><Empty title="Subject unavailable" detail="This subject does not exist in the current demo."><ButtonLink href="/subjects">Back to subjects</ButtonLink></Empty></div>;
+  if (!subject) return <div className={css.page}><Empty title="Subject unavailable" detail="This subject is unavailable in your workspace."><ButtonLink href="/subjects">Back to subjects</ButtonLink></Empty></div>;
   const files = materials.filter((file) => file.subjectId === id);
   const chats = conversations.filter((conversation) => conversation.subjectId === id);
 
-  function remove() {
-    workspace.update((state) => ({
-      ...state,
-      subjects: state.subjects.filter((item) => item.id !== id),
-      materials: state.materials.filter((item) => item.subjectId !== id),
-      conversations: state.conversations.filter((item) => item.subjectId !== id),
-    }));
-    setConfirm(false);
-    router.replace("/subjects");
+  async function remove() {
+    setDeleting(true);
+    setError("");
+    try {
+      await workspace.mutate("subject_delete", { id });
+      setConfirm(false);
+      router.replace("/subjects");
+    } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not delete the subject."); }
+    finally { setDeleting(false); }
   }
 
   return (
@@ -156,8 +154,9 @@ export function SubjectDetail({ id }: { id: string }) {
       <Section title="Conversations">{chats.length ? <RecentList conversations={chats} /> : <Empty title="No study conversations" detail="Start with a question about this subject." />}</Section>
       <Section title="Manage subject"><Button variant="danger" onClick={() => setConfirm(true)}><Trash2 /> Delete subject</Button></Section>
       {confirm && <Dialog title="Delete subject?" onClose={() => setConfirm(false)}>
-        <div className={ui.form}><p>Delete <strong>{subject.name}</strong>, {files.length} document records, and {chats.length} conversations from this browser?</p>
-          <div className={ui.formActions}><Button onClick={() => setConfirm(false)}>Cancel</Button><Button variant="danger" onClick={remove}>Delete subject</Button></div>
+        <div className={ui.form}><p>Delete <strong>{subject.name}</strong>, {files.length} document records, and {chats.length} conversations from your workspace?</p>
+          {error && <p role="alert">{error}</p>}
+          <div className={ui.formActions}><Button onClick={() => setConfirm(false)}>Cancel</Button><Button variant="danger" onClick={remove} disabled={deleting}>Delete subject</Button></div>
         </div>
       </Dialog>}
     </div>

@@ -12,3 +12,5 @@
 /firebase-debug*.log
 
 /gha-creds-*.json
+
+/supabase/.temp/

@@ -1,44 +1,34 @@
 # WADE · Warp Augmented Data Engine
 
-WADE is an evidence-aware study workspace. This frontend previews how to organize course PDFs, ask scoped questions, and inspect the sources and gaps behind an answer.
+WADE uses Google sign-in, private PDF storage, and source-linked answers from OpenAI. The static frontend runs on Firebase Hosting and calls the Supabase Edge Function for workspace operations.
 
-## Run locally
+## Setup
 
-Use Node.js 20.9 or newer.
+1. Use a Supabase Free project. Link the CLI to it and apply the versioned migration with `supabase db push`.
+2. Configure a Google OAuth web client with the Supabase Auth callback `https://<project-ref>.supabase.co/auth/v1/callback`. Enable Google in Supabase Auth, set `https://wade-rag.web.app` as the Site URL, and allow `https://wade-rag.web.app/auth/callback`. For local development also allow `http://localhost:3000/auth/callback`.
+3. Deploy the Edge Function with `supabase functions deploy wade`. The function validates each Google session using Supabase Auth. The bucket is private, and the Edge Function grants short-lived URLs only after checking file ownership.
+4. Copy `.env.example` to `.env.local` and fill in the project's URL and **publishable** key. Keep service credentials and Google OAuth secrets in their respective service settings.
 
-```sh
-npm ci
-npm run dev
-```
+The migration enrolls the verified Google account `anandhakumarandev@gmail.com` as the first administrator on its first successful workspace load, then consumes the bootstrap entry. The admin can configure a shared OpenAI key and open sharing to all signed-in accounts. Sharing is closed initially. Personal keys and shared keys are stored separately in Supabase Vault.
 
-Open <http://localhost:3000> for the landing page. Choose **Explore the demo**, or open **View source** to start with a citation. Try **Conflicting course requirements** in Chats to preview competing evidence. The demo account menu links to the fictional admin console.
-
-## Demo mode
-
-The frontend starts in demo mode. It uses a typed adapter with sample subjects, passages, conversations, provider connections, and accounts. Changes persist in this browser. Uploads validate the PDF signature and size, save metadata, and simulate ingestion. Answers use fixed sample excerpts and mark unsupported questions as insufficient evidence. The provider UI accepts sample connections only.
-
-Set `WADE_WORKSPACE_MODE=disabled` to make the demo workspace unavailable, or `WADE_DEMO_ADMIN=disabled` to hide and disable the fictional admin preview. Set these before running Next.js. Google OAuth, real access grants, secret storage, PDF processing, retrieval, and live provider requests require backend integration.
+PDFs stay in private storage. The browser extracts selectable text in a worker and uploads page-linked passages to WADE for indexing. If processing is interrupted, reopen the PDF's details and choose **Process PDF**. Scanned PDFs need an external OCR step first.
 
 ## Checks
 
+Use Node.js 22.16 or newer.
+
 ```sh
+npm ci
 npm run lint
 npm run typecheck
-npm run build
-```
-
-## Firebase Hosting
-
-Build the static frontend and publish to the existing WADE project using a Firebase account with access to it.
-
-```sh
+npx deno check --no-lock supabase/functions/wade/index.ts
 npm run build:hosting
-npx firebase-tools deploy --only hosting --project wade-rag
 ```
 
-The static build writes to `out/`. For Hosting, set demo and admin preview environment values before building. Browser-created chats and subjects use query parameters on exported routes so they can be reopened after a refresh.
+Run `supabase/tests/live_workspace.sql` against a fresh local test database after applying the migration. It exercises cross-account isolation, administrative permissions, quota enforcement, and PDF replacement. The account fixtures are rolled back.
 
-GitHub Actions publishes the static build on pushes to `deploy-frontend`.
-Promote changes from `main` to that branch when they are ready for the live site.
-The deployment job uses a Google Cloud workload identity restricted to this repository,
-the deployment branch, and the deployment workflow.
+## Release
+
+Configure the repository variables `WADE_SUPABASE_URL` and `WADE_SUPABASE_PUBLISHABLE_KEY` with the public Supabase settings. Verify live Google sign-in, owner access, a second user's workspace isolation, and OpenAI configuration before promoting the frontend.
+
+Pushes to `deploy-frontend` publish the static export to the existing Firebase Hosting site. The deployment job authenticates through a Google Cloud workload identity restricted to that branch and workflow.

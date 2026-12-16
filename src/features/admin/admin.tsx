@@ -1,118 +1,138 @@
 "use client";
 
-import { ArrowRight, Settings } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { Badge, Button, Dialog, Empty } from "@/components/ui";
-import { PageHeading, Section, Stat } from "@/features/library/structure";
-import { limits, useWorkspace, workspace } from "@/services/workspace";
-import type { DemoAccount, Policy } from "@/services/workspace-types";
+import { useEffect, useState, type FormEvent } from "react";
+import { Badge, Button, Empty } from "@/components/ui";
+import { PageHeading, Section } from "@/features/library/structure";
+import { modelName, openAIModels, useWorkspace, workspace, type Account } from "@/services/workspace";
 import css from "@/styles/features/settings.module.css";
 import layout from "@/styles/features/library.module.css";
 import ui from "@/styles/ui/primitives.module.css";
 
-const policies: Record<Policy, string> = {
-  disabled: "Sharing is disabled",
-  granted: "Granted accounts only",
-  approved: "All approved accounts",
-};
-
-function UserEditor({ account, close }: { account: DemoAccount; close: () => void }) {
-  const [access, setAccess] = useState(account.access);
-  const [grant, setGrant] = useState(account.grant);
-  function save(event: FormEvent<HTMLFormElement>) {
+function PolicyEditor() {
+  const { policy, limits } = useWorkspace();
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const next = access === "Approved" && grant;
-    workspace.update((state) => ({
-      ...state,
-      accounts: state.accounts.map((item) => item.id === account.id ? { ...item, access, grant: next } : item),
-      audit: [`Updated ${account.name} · ${access} · Shared grant ${next ? "enabled" : "disabled"}`, ...state.audit].slice(0, 30),
-    }));
-    close();
+    const fields = new FormData(event.currentTarget);
+    const data = {
+      revision: Number(fields.get("revision")), open: fields.get("open") === "on",
+      subjects: Number(fields.get("subjects")), files: Number(fields.get("files")), fileMB: Number(fields.get("fileMB")),
+      accountDaily: Number(fields.get("accountDaily")), globalDaily: Number(fields.get("globalDaily")),
+    };
+    setBusy(true);
+    try { await workspace.mutate("limits", data); setStatus("Access and workspace limits saved."); }
+    catch (failure) { setStatus(failure instanceof Error ? failure.message : "Could not save changes."); }
+    finally { setBusy(false); }
   }
-  return <Dialog title={"Review " + account.name} onClose={close}>
-    <form className={ui.form} onSubmit={save}>
-      <label className={ui.field}>App access<select className={ui.control} value={access} onChange={(event) => setAccess(event.target.value as DemoAccount["access"])}>
-        <option>Pending</option><option>Approved</option><option>Denied</option>
-      </select></label>
-      <label className={css.check}><input type="checkbox" checked={access === "Approved" && grant} disabled={access !== "Approved"} onChange={(event) => setGrant(event.target.checked)} /> Grant shared-model eligibility</label>
-      <p className={ui.muted}>A grant also requires an enabled sharing policy and configured model.</p>
-      <div className={ui.formActions}><Button onClick={close}>Cancel</Button><Button type="submit" variant="primary">Save access</Button></div>
+
+  return <div className={css.panel}>
+    <form key={policy.revision} className={ui.form} onSubmit={save}>
+      <input type="hidden" name="revision" defaultValue={policy.revision} />
+      <label className={css.check}><input name="open" type="checkbox" defaultChecked={policy.open} disabled={!policy.model || busy} /> Open shared model to all Google-signed-in users</label>
+      {!policy.model && <p>Configure a shared OpenAI model to open access.</p>}
+      <div className={css.two}>
+        <NumberField name="subjects" label="Subjects per workspace" value={limits.subjects} max={50} />
+        <NumberField name="files" label="PDFs per workspace" value={limits.files} max={100} />
+        <NumberField name="fileMB" label="Maximum PDF size (MB)" value={limits.fileBytes / 1048576} max={20} />
+        <NumberField name="accountDaily" label="Shared requests per account per UTC day" value={policy.accountDaily} max={500} />
+        <NumberField name="globalDaily" label="Shared requests across WADE per UTC day" value={policy.globalDaily} max={5000} />
+      </div>
+      <p>Lower limits apply to new activity. Existing workspace material remains available.</p>
+      <div><Button type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : "Save access and limits"}</Button></div>
     </form>
-  </Dialog>;
+    {status && <p role="status">{status}</p>}
+  </div>;
 }
 
-function PolicyEditor({ close }: { close: () => void }) {
-  const { sharedPolicy, sharedConfigured } = useWorkspace();
-  const [policy, setPolicy] = useState(sharedPolicy);
-  function save(event: FormEvent<HTMLFormElement>) {
+function NumberField({ name, label, value, max }: { name: string; label: string; value: number; max: number }) {
+  return <label className={ui.field}>{label}<input className={ui.control} name={name} type="number" min={1} max={max} defaultValue={value} required /></label>;
+}
+
+export function KeyEditor({ funding }: { funding: "personal" | "shared" }) {
+  const { personal, policy } = useWorkspace();
+  const connection = funding === "personal" ? personal : policy.model ? { model: policy.model, ending: policy.ending } : null;
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    workspace.update((state) => ({ ...state, sharedPolicy: policy, audit: [`Updated policy · ${policies[policy]}`, ...state.audit].slice(0, 30) }));
-    close();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setBusy(true);
+    setStatus("Validating the OpenAI key and model…");
+    try {
+      await workspace.mutate("key_save", { funding, key: data.get("key"), model: data.get("model") });
+      form.reset();
+      setStatus("OpenAI connection saved.");
+    } catch (failure) { setStatus(failure instanceof Error ? failure.message : "Could not save this key."); }
+    finally { setBusy(false); }
   }
-  return <Dialog title="Access policy" onClose={close}>
+  async function remove() {
+    setBusy(true);
+    try { await workspace.mutate("key_remove", { funding }); setStatus("OpenAI connection removed."); }
+    catch (failure) { setStatus(failure instanceof Error ? failure.message : "Could not remove this key."); }
+    finally { setBusy(false); }
+  }
+  return <div className={`${css.panel} ${css.textStack}`}>
+    {connection ? <p><Badge tone="success">Connected</Badge> {modelName(connection.model)} · Key ending in {connection.ending}</p> : <p>No OpenAI connection configured.</p>}
     <form className={ui.form} onSubmit={save}>
-      <label className={ui.field}>Shared-model policy
-        <select className={ui.control} value={policy} onChange={(event) => setPolicy(event.target.value as Policy)}>
-          <option value="disabled">Disabled</option><option value="granted" disabled={!sharedConfigured}>Granted accounts only</option><option value="approved" disabled={!sharedConfigured}>All approved accounts</option>
-        </select>
-      </label>
-      {!sharedConfigured && <p className={ui.muted}>Configure a sample shared model before enabling sharing.</p>}
-      <div className={ui.formActions}><Button onClick={close}>Cancel</Button><Button type="submit" variant="primary">Save policy</Button></div>
+      <label className={ui.field}>OpenAI API key<input className={ui.control} type="password" name="key" autoComplete="off" spellCheck={false} maxLength={400} required /></label>
+      <label className={ui.field}>Model<select key={connection?.model} className={ui.control} name="model" defaultValue={connection?.model ?? openAIModels[0].id}>
+        {openAIModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+      </select></label>
+      <p>Saving validates the connection with a short OpenAI request.</p>
+      <div className={css.selection}>
+        <Button type="submit" variant="primary" disabled={busy}>{connection ? "Replace key and model" : "Validate and save"}</Button>
+        {connection && <Button onClick={() => void remove()} disabled={busy}>Remove connection</Button>}
+      </div>
     </form>
-  </Dialog>;
+    {status && <p role="status">{status}</p>}
+  </div>;
+}
+
+function Accounts() {
+  const [page, setPage] = useState(0);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [state, setState] = useState("loading");
+  useEffect(() => {
+    let active = true;
+    workspace.accounts(page * 50).then((rows) => {
+      if (active) { setAccounts(rows); setState("ready"); }
+    }, (error: Error) => { if (active) setState(error.message); });
+    return () => { active = false; };
+  }, [page]);
+
+  if (state === "loading") return <p role="status">Loading sign-in history…</p>;
+  if (state !== "ready") return <p role="alert">{state}</p>;
+  return <>
+    {accounts.length ? <div className={layout.tableWrap}><table className={layout.table} aria-label="Google account history">
+      <thead><tr><th scope="col">Google account</th><th scope="col">Last sign-in</th><th scope="col">Most recent model</th><th scope="col">Funding source</th></tr></thead>
+      <tbody>{accounts.map((account) => <tr key={account.id}>
+        <td><strong>{account.email}</strong>{account.is_admin && <small>Administrator</small>}</td>
+        <td data-label="Last sign-in">{new Date(account.last_sign_in_at).toLocaleString()}</td>
+        <td data-label="Most recent model">{account.model ?? "No requests yet"}</td>
+        <td data-label="Funding source">{account.funding === "shared" ? "Admin-provided" : account.funding === "personal" ? "Personal key" : "—"}</td>
+      </tr>)}</tbody>
+    </table></div> : <Empty title="No accounts on this page" detail="Google sign-ins appear here after account registration." />}
+    <div className={css.selection}>
+      <Button disabled={page === 0} onClick={() => { setState("loading"); setPage(page - 1); }}>Previous page</Button>
+      <Button disabled={accounts.length < 50} onClick={() => { setState("loading"); setPage(page + 1); }}>Next page</Button>
+    </div>
+  </>;
 }
 
 export function Admin() {
-  const { accounts, sharedPolicy, sharedConfigured, audit } = useWorkspace();
-  const [panel, setPanel] = useState<"policy" | "model" | "limits" | null>(null);
-  const [inspected, setInspected] = useState("");
-  const account = accounts.find((item) => item.id === inspected);
-  const counts = { approved: accounts.filter((item) => item.access === "Approved").length, pending: accounts.filter((item) => item.access === "Pending").length };
-  function configure(enabled: boolean) {
-    workspace.update((state) => ({
-      ...state, sharedConfigured: enabled, sharedPolicy: enabled ? state.sharedPolicy : "disabled",
-      audit: [enabled ? "Configured demo shared model" : "Removed demo shared model and disabled sharing", ...state.audit].slice(0, 30),
-    }));
-    setPanel(null);
-  }
+  const { isAdmin, policy } = useWorkspace();
+  if (!isAdmin) return <div className={layout.page}><Empty title="Administrator access required" detail="This area is available to the WADE administrator." /></div>;
   return <div className={layout.page}>
-    <PageHeading label="Administration / Demo access control" title={<>Manage <em>access.</em></>} description="Review fictional account approvals and shared-model permissions."
-      action={<Button onClick={() => setPanel("policy")}><Settings /> Access policy</Button>} />
-    <div className={layout.grid}>
-      <Stat label="Approved accounts" value={String(counts.approved)} detail="Fictional account records" />
-      <Stat label="Pending approvals" value={String(counts.pending)} detail="Awaiting review" />
-      <Stat label="Shared-model access" value={sharedPolicy === "disabled" ? "Off" : "On"} detail={policies[sharedPolicy]} />
-    </div>
-    <Section title="Admin-funded model policy"><div className={css.panel}>
-      <header className={css.panelHeading}><div><h3>{policies[sharedPolicy]}</h3><p>{sharedConfigured ? "A sample model is configured for this preview." : "Configure a sample shared model to preview enabling access."}</p></div><Badge tone={sharedPolicy === "disabled" ? undefined : "blue"}>{sharedPolicy === "disabled" ? "Disabled" : "Enabled"}</Badge></header>
-      <div className={css.selection}><Button onClick={() => setPanel("model")}>Manage configuration</Button><Button onClick={() => setPanel("limits")}>Review limits</Button></div>
-    </div></Section>
-    <Section title="Accounts"><div className={layout.tableWrap}>
-      <table className={layout.table} aria-label="Demo accounts">
-        <thead><tr>{["Account", "App access", "Shared model", "Manage"].map((item) => <th key={item} scope="col">{item}</th>)}</tr></thead>
-        <tbody>{accounts.map((item) => <tr key={item.id}>
-          <td><strong>{item.name}</strong><small>{item.email}</small></td>
-          <td data-label="App access"><Badge tone={item.access === "Approved" ? "success" : item.access === "Pending" ? "warning" : "failure"}>{item.access}</Badge></td>
-          <td data-label="Shared model"><Badge tone={item.grant ? "blue" : undefined}>{item.grant ? "Granted" : "Not granted"}</Badge></td>
-          <td><button type="button" className={ui.textButton} aria-label={`Review access for ${item.name}`} onClick={() => setInspected(item.id)}>Review access <ArrowRight /></button></td>
-        </tr>)}</tbody>
-      </table>
-    </div></Section>
-    <Section title="Activity">
-      {audit.length ? <div className={css.panel}><ul className={css.audit}>{audit.map((item, index) => <li key={index}>{item}</li>)}</ul></div>
-        : <Empty title="No changes recorded" detail="Changes made in this admin preview appear here." />}
-    </Section>
-    {account && <UserEditor account={account} close={() => setInspected("")} />}
-    {panel === "policy" && <PolicyEditor close={() => setPanel(null)} />}
-    {panel === "model" && <Dialog title="Shared model configuration" onClose={() => setPanel(null)}>
-      <div className={ui.form}><p>{sharedConfigured ? "A fictional shared model is currently configured." : "Configure a fictional shared model to preview the access controls."}</p>
-        <div className={ui.formActions}><Button onClick={() => setPanel(null)}>Cancel</Button>
-          <Button variant={sharedConfigured ? "danger" : "primary"} onClick={() => configure(!sharedConfigured)}>{sharedConfigured ? "Remove sample model" : "Configure sample model"}</Button>
-        </div>
+    <PageHeading label="Administration" title="Access and limits" description="Manage the shared model, workspace limits, and Google sign-in history." />
+    <Section title="Model access">
+      <div className={css.panel}><p><strong>Personal key</strong> · Available to every signed-in account</p>
+        <p><strong>Admin-funded model</strong> · <Badge tone={policy.open ? "success" : undefined}>{policy.open ? "Open" : "Closed"}</Badge> {policy.model ? modelName(policy.model) : "No model configured"}</p>
       </div>
-    </Dialog>}
-    {panel === "limits" && <Dialog title="Demo limits" onClose={() => setPanel(null)}>
-      <div className={ui.form}><p>{limits.subjects} subjects, {limits.files} active PDFs (5 MB each), and {limits.chats} conversations per browser workspace.</p><p>Live provider quotas require backend integration.</p></div>
-    </Dialog>}
+    </Section>
+    <Section title="Shared OpenAI connection"><KeyEditor funding="shared" /></Section>
+    <Section title="Workspace limits and sharing"><PolicyEditor /></Section>
+    <Section title="Google account history"><Accounts /></Section>
   </div>;
 }

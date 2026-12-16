@@ -8,7 +8,6 @@ export type Material = {
   pages?: number;
   status: MaterialStatus;
   error?: string;
-  demoUploadStarted?: number;
 };
 
 export type Citation = {
@@ -47,41 +46,3 @@ export type Conversation = {
   turns: Turn[];
   saved?: boolean;
 };
-export type Provider = {
-  id: string;
-  name: string;
-  initial: string;
-  model: string;
-  modelId: string;
-  capability: string;
-};
-export type Connection = { providerId: string; ending: string; valid: boolean };
-export type DemoAccount = {
-  id: string;
-  name: string;
-  email: string;
-  access: "Approved" | "Pending" | "Denied";
-  grant: boolean;
-};
-export type Policy = "disabled" | "granted" | "approved";
-export type WorkspaceState = {
-  subjects: Subject[];
-  materials: Material[];
-  conversations: Conversation[];
-  connections: Connection[];
-  modelId: string;
-  memory: boolean;
-  theme: "light" | "dark";
-  accounts: DemoAccount[];
-  sharedPolicy: Policy;
-  sharedConfigured: boolean;
-  audit: string[];
-};
-
-export interface WorkspaceAdapter {
-  getSnapshot(): WorkspaceState;
-  getInitialSnapshot(): WorkspaceState;
-  subscribe(listener: () => void): () => void;
-  update(change: (state: WorkspaceState) => WorkspaceState): void;
-  answer(question: string, subjectId: string, materials: Material[]): Answer;
-}

@@ -1,0 +1,4 @@
+project_id = "wade"
+
+[functions.wade]
+verify_jwt = false

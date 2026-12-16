@@ -1,5 +1,3 @@
-import { AccessPage } from "@/features/landing/landing";
+import { AccessPage } from "@/features/landing/access";
 
-export default function Page() {
-  return <AccessPage status="sign-in" />;
-}
+export default AccessPage;

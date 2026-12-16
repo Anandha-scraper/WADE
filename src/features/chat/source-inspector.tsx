@@ -34,11 +34,11 @@ export function SourceInspector({ answer, source, select, materials, showConflic
         <p className={ui.eyebrow} aria-live="polite">Selected citation {String(index + 1).padStart(2, "0")} of {String(sources.length).padStart(2, "0")}</p>
         <div className={css.sourceCard}>
           <span className={ui.square}><FileText /></span>
-          <div><strong>{source.fileName}</strong><small>Page {source.page} · {material ? "Sample material" : "Unavailable"}</small></div>
-          {material && <Link href={`/documents?subject=${material.subjectId}&file=${material.id}`} aria-label={`Open ${source.fileName} in documents`}><ArrowUpRight /></Link>}
+          <div><strong>{source.fileName}</strong><small>Page {source.page} · {material ? "Your material" : "Unavailable"}</small></div>
+          {material && <Link href={`/documents?subject=${material.subjectId}&file=${material.id}&page=${source.page}`} aria-label={`Open ${source.fileName} in documents`}><ArrowUpRight /></Link>}
         </div>
         {material ? <>
-          <article className={css.document} aria-label={`Sample excerpt from page ${source.page}`}>
+          <article className={css.document} aria-label={`PDF excerpt from page ${source.page}`}>
             <div className={`${ui.eyebrow} ${css.documentTitle}`}>Document excerpt</div>
             <h3>{source.heading}</h3><p><mark>{source.excerpt}</mark></p><p>{source.context}</p>
             <span className={css.pageNumber}>{source.page}{material.pages ? " / " + material.pages : ""}</span>
@@ -57,7 +57,7 @@ export function SourceInspector({ answer, source, select, materials, showConflic
             <Button disabled={index < 0 || index >= sources.length - 1} onClick={() => select(sources[index + 1].id)}>Next citation <ArrowRight /></Button>
           </div>
         </>}
-      </> : <Empty title="No cited sources" detail="When a sample answer includes citations, the selected passage will appear here." />)}
+      </> : <Empty title="No cited sources" detail="When an answer includes citations, the selected passage will appear here." />)}
     </div>
   );
 }

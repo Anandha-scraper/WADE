@@ -4,11 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Activity, ChevronDown, FileText, Folder, Home, Menu, MessageSquare, Plus, Settings, Shield, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { providers } from "@/mocks/fixtures";
-import { subjectHref } from "@/services/demo-routes";
-import { updateDemoUploads, useWorkspace } from "@/services/workspace";
+import { subjectHref } from "@/services/routes";
+import { modelName, useWorkspace, workspace } from "@/services/workspace";
 import { Brand } from "./brand";
-import { ButtonLink, Dialog } from "./ui";
+import { Button, ButtonLink, Dialog, Empty } from "./ui";
 import ui from "@/styles/ui/primitives.module.css";
 import css from "@/styles/layout/workspace.module.css";
 
@@ -47,7 +46,7 @@ function SidebarContent({ path, admin, close }: { path: string; admin: boolean; 
             const href = subjectHref(subject.id);
             const count = materials.filter(({ subjectId }) => subjectId === subject.id).length;
             return <Link key={subject.id} href={href} onClick={close} className={css.navItem} aria-current={path === href ? "page" : undefined}>
-              <Folder />{subject.id === "dbms" ? "DBMS" : subject.name}<small>{count}</small>
+              <Folder />{subject.name}<small>{count}</small>
             </Link>;
           })}
         </nav>
@@ -56,18 +55,12 @@ function SidebarContent({ path, admin, close }: { path: string; admin: boolean; 
   );
 }
 
-export function WorkspaceShell({ children, adminPreview }: { children: ReactNode; adminPreview: boolean }) {
+export function WorkspaceShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const frame = useRef<HTMLDivElement>(null);
-  const { modelId, connections, theme, materials } = useWorkspace();
-  const uploading = materials.some((file) => file.demoUploadStarted !== undefined);
+  const { personal, policy, email, isAdmin, theme, status, error } = useWorkspace();
+  const [signOutError, setSignOutError] = useState("");
   const [panel, setPanel] = useState<{ type: "menu" | "account"; path: string } | null>(null);
-  useEffect(() => {
-    if (!uploading) return;
-    updateDemoUploads();
-    const timer = window.setInterval(updateDemoUploads, 350);
-    return () => window.clearInterval(timer);
-  }, [uploading]);
   useEffect(() => {
     const viewport = window.visualViewport;
     const element = frame.current;
@@ -81,13 +74,19 @@ export function WorkspaceShell({ children, adminPreview }: { children: ReactNode
     viewport.addEventListener("resize", resize);
     resize();
     return () => viewport.removeEventListener("resize", resize);
-  }, []);
+  }, [status]);
   const currentPanel = panel?.path === path ? panel.type : null;
-  const model = providers.find((item) => item.modelId === modelId);
-  const connected = model && connections.some((item) => item.providerId === model.id && item.valid);
+  const model = personal?.model ?? (policy.open ? policy.model : null);
   const crumb = navigation.find((item) => currentItem(path, item.href))?.label;
-  const isAdmin = adminPreview && path.startsWith("/admin");
   const close = () => setPanel(null);
+
+  if (status !== "ready") return <main id="main-content">
+    {status === "loading" ? <p role="status">Loading workspace…</p> :
+      <Empty title={status === "signed-out" ? "Sign in to your workspace" : "Workspace unavailable"} detail={error ?? "Continue with your Google account to open WADE."}>
+        <ButtonLink href="/sign-in" variant="primary">Sign in with Google</ButtonLink>
+        {status === "unavailable" && <Button onClick={() => void workspace.refresh()}>Retry</Button>}
+      </Empty>}
+  </main>;
 
   return (
     <div ref={frame} className={css.frame} data-theme={theme}>
@@ -95,17 +94,17 @@ export function WorkspaceShell({ children, adminPreview }: { children: ReactNode
         <div className={css.topStart}><Brand href="/home" className={css.brand} dark={theme === "dark"} /><span className={css.crumb}>Workspace{crumb ? " / " + crumb : ""}</span></div>
         <div className={css.topEnd}>
           <Link href="/settings/models" aria-label="AI settings and selected model" className={css.model}>
-            <span className={css.dot} />{connected ? model.model : "Choose model"}<ChevronDown />
+            <span className={css.dot} />{model ? modelName(model) : "Choose model"}<ChevronDown />
           </Link>
-          <button className={css.avatarButton} type="button" aria-label="Demo account" aria-haspopup="dialog" onClick={() => setPanel({ type: "account", path })}><span className={css.avatar}>A</span></button>
+          <button className={css.avatarButton} type="button" aria-label="Your account" aria-haspopup="dialog" onClick={() => setPanel({ type: "account", path })}><span className={css.avatar}>{email.at(0)?.toUpperCase()}</span></button>
         </div>
       </header>
       <div className={css.body}>
         <aside className={css.sidebar}>
           <SidebarContent path={path} admin={isAdmin} />
-          <footer className={css.sideFooter}><p><strong>Demo workspace</strong><br />Sample sources · Browser-local changes</p></footer>
+          <footer className={css.sideFooter}><p><strong>Study workspace</strong><br />Your PDFs and conversations</p></footer>
         </aside>
-        <main id="main-content" tabIndex={-1} className={css.main} key={path}>{children}</main>
+        <main id="main-content" tabIndex={-1} className={css.main} key={path}>{error && <p role="status" className={ui.muted}>{error} Showing previously loaded data.</p>}{children}</main>
       </div>
       <nav className={css.mobileNav} aria-label="Quick navigation">
         {navigation.slice(0, 3).map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={currentItem(path, href) ? "page" : undefined}><Icon />{label}</Link>)}
@@ -113,12 +112,13 @@ export function WorkspaceShell({ children, adminPreview }: { children: ReactNode
       </nav>
       {currentPanel === "menu" && <Dialog title="Workspace menu" sheet onClose={close}><SidebarContent path={path} admin={isAdmin} close={close} /></Dialog>}
       {currentPanel === "account" && (
-        <Dialog title="Demo account" sheet onClose={close}>
-          <p className={ui.muted}>You’re exploring a sample workspace. Changes are stored in this browser.</p>
+        <Dialog title="Your account" sheet onClose={close}>
+          <p className={ui.muted}>{email}</p>
+          {signOutError && <p role="alert">{signOutError}</p>}
           <nav aria-label="Account" className={css.accountLinks}>
             <Link href="/settings" onClick={close}>Account settings</Link>
-            {adminPreview && <Link href="/admin" onClick={close}>Open fictional admin preview</Link>}
-            <Link href="/" onClick={close}>Exit demo</Link>
+            {isAdmin && <Link href="/admin" onClick={close}>Admin settings</Link>}
+            <Button onClick={() => { void workspace.signOut().catch((failure) => setSignOutError(failure.message)); }}>Sign out</Button>
           </nav>
         </Dialog>
       )}
