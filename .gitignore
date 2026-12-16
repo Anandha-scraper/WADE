@@ -14,3 +14,7 @@
 /gha-creds-*.json
 
 /supabase/.temp/
+
+/backend/node_modules
+/backend/dist/
+/infra/.aws-sam/
