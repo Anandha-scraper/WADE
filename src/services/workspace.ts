@@ -11,12 +11,16 @@ const client = url && publishableKey ? createClient(url, publishableKey, {
   auth: { flowType: "pkce", detectSessionInUrl: true },
 }) : null;
 
-export const openAIModels = [
-  { id: "gpt-4.1-mini", name: "GPT-4.1 mini" },
-  { id: "gpt-4.1-nano", name: "GPT-4.1 nano" },
-  { id: "gpt-4o-mini", name: "GPT-4o mini" },
-];
-export const modelName = (id: string) => openAIModels.find((model) => model.id === id)?.name ?? id;
+const modelLabels: Record<string, string> = {
+  "gpt-4.1-mini": "OpenAI · GPT-4.1 mini",
+  "gpt-4.1-nano": "OpenAI · GPT-4.1 nano",
+  "gpt-4o-mini": "OpenAI · GPT-4o mini",
+  "claude-haiku-4-5": "Anthropic · Claude Haiku 4.5",
+  "gemini-3.1-flash-lite": "Google · Gemini 3.1 Flash-Lite",
+  "llama-3.3-70b-versatile": "Groq · Llama 3.3 70B",
+  "llama-3.1-8b-instant": "Groq · Llama 3.1 8B",
+};
+export const modelName = (id: string) => modelLabels[id] ?? id;
 
 export type Funding = "personal" | "shared";
 export type Connection = { model: string; ending: string };

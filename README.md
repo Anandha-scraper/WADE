@@ -1,6 +1,6 @@
 # WADE · Warp Augmented Data Engine
 
-WADE uses Google sign-in, private PDF storage, and source-linked answers from OpenAI. The static frontend runs on Firebase Hosting and calls the Supabase Edge Function for workspace operations.
+WADE uses Google sign-in, private PDF storage, and source-linked answers from supported AI providers. The static frontend runs on Firebase Hosting and calls the Supabase Edge Function for workspace operations.
 
 ## Setup
 
@@ -9,7 +9,7 @@ WADE uses Google sign-in, private PDF storage, and source-linked answers from Op
 3. Deploy the Edge Function with `supabase functions deploy wade`. The function validates each Google session using Supabase Auth. The bucket is private, and the Edge Function grants short-lived URLs only after checking file ownership.
 4. Copy `.env.example` to `.env.local` and fill in the project's URL and **publishable** key. Keep service credentials and Google OAuth secrets in their respective service settings.
 
-The migration enrolls the verified Google account `anandhakumarandev@gmail.com` as the first administrator on its first successful workspace load, then consumes the bootstrap entry. The admin can configure a shared OpenAI key and open sharing to all signed-in accounts. Sharing is closed initially. Personal keys and shared keys are stored separately in Supabase Vault.
+The migration enrolls the verified Google account `anandhakumarandev@gmail.com` as the first administrator on its first successful workspace load, then consumes the bootstrap entry. The admin can configure a shared provider key and open sharing to all signed-in accounts. Sharing is closed initially. Personal and shared keys are stored separately in Supabase Vault. WADE detects OpenAI, Anthropic, Gemini, and Groq keys and validates a supported model before replacing a connection.
 
 PDFs stay in private storage. The browser extracts selectable text in a worker and uploads page-linked passages to WADE for indexing. If processing is interrupted, reopen the PDF's details and choose **Process PDF**. Scanned PDFs need an external OCR step first.
 
@@ -29,6 +29,6 @@ Run `supabase/tests/live_workspace.sql` against a fresh local test database afte
 
 ## Release
 
-Configure the repository variables `WADE_SUPABASE_URL` and `WADE_SUPABASE_PUBLISHABLE_KEY` with the public Supabase settings. Verify live Google sign-in, owner access, a second user's workspace isolation, and OpenAI configuration before promoting the frontend.
+Configure the repository variables `WADE_SUPABASE_URL` and `WADE_SUPABASE_PUBLISHABLE_KEY` with the public Supabase settings. Verify live Google sign-in, owner access, a second user's workspace isolation, and model configuration before promoting the frontend.
 
-Pushes to `deploy-frontend` publish the static export to the existing Firebase Hosting site. The deployment job authenticates through a Google Cloud workload identity restricted to that branch and workflow.
+Pushes to `deploy-frontend` publish the static export to Firebase Hosting. After a successful deployment and live checks, the workflow deletes its older completed deployment runs. The deployment job authenticates through a Google Cloud workload identity restricted to that branch and workflow.

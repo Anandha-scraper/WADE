@@ -1,7 +1,7 @@
 .layout { min-height: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) var(--inspector-width); }
 .center { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
-.thread { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 28px clamp(24px, 3vw, 58px) 21px; }
-.measure { max-width: 800px; margin: auto; }
+.thread { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 28px clamp(18px, 2vw, 28px) 21px; }
+.measure { width: 100%; min-width: 0; }
 .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; padding: 0 0 19px; margin-bottom: 20px; border-bottom: 1px solid var(--color-border); }
 .hero h1 { font: 53px/.98 var(--serif); letter-spacing: -.025em; margin: 8px 0 0; overflow-wrap: anywhere; }
 .hero h1 em { font-weight: 400; }
@@ -27,7 +27,7 @@
 .tools { display: flex; align-items: center; flex-wrap: wrap; column-gap: 12px; margin-top: 7px; }
 .tools button { padding: 5px 0; }
 .tools .sourcesLink { margin-left: auto; }
-.composerWrap { border-top: 1px solid var(--color-border); background: var(--color-bg); padding: 9px clamp(15px, 3vw, 58px) 12px; }
+.composerWrap { border-top: 1px solid var(--color-border); background: var(--color-bg); padding: 9px clamp(18px, 2vw, 28px) 12px; }
 .composer { display: flex; align-items: flex-end; gap: 6px; padding: 4px; border: 1px solid var(--color-control); border-radius: var(--radius-lg); background: var(--color-surface); }
 .composer textarea { min-width: 0; flex: 1; resize: none; min-height: 44px; max-height: 130px; field-sizing: content; padding: 11px 2px 8px; margin: 0; border: 0; background: none; }
 .composer textarea:focus { outline: none; }

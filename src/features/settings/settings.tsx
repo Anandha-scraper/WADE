@@ -16,7 +16,7 @@ export function ModelSettings() {
   const { policy } = useWorkspace();
   return <div className={layout.page}>
     <PageHeading label="Preferences / AI settings" title={<>Choose your <em>model.</em></>} description="Select your funding source when you send a question." />
-    <Section title="Personal OpenAI connection"><KeyEditor funding="personal" /></Section>
+    <Section title="Personal AI connection"><KeyEditor funding="personal" /></Section>
     <Section title="Admin-funded model">
       <div className={css.panel}>
         <Badge tone={policy.open ? "success" : undefined}>{policy.open ? "Open to signed-in accounts" : "Closed"}</Badge>
@@ -32,7 +32,7 @@ export function Usage() {
   return <div className={layout.page}>
     <PageHeading label="Account / Usage" title={<>Workspace <em>usage.</em></>} description="Review your workspace limits and stored PDFs." />
     <div className={layout.grid}>
-      <Stat label="Subjects" value={`${subjects.length} / ${limits.subjects}`} detail="Subject folders" progress={{ value: subjects.length, max: limits.subjects }} />
+      <Stat label="Vaults" value={`${subjects.length} / ${limits.subjects}`} detail="Vault folders" progress={{ value: subjects.length, max: limits.subjects }} />
       <Stat label="Documents" value={`${materials.length} / ${limits.files}`} detail={`${formatSize(storage)} stored · ${formatSize(limits.fileBytes)} per PDF`} progress={{ value: materials.length, max: limits.files }} />
       <Stat label="Conversations" value={`${conversations.length} / ${limits.chats}`} detail="Saved study sessions" progress={{ value: conversations.length, max: limits.chats }} />
     </div>
@@ -64,13 +64,13 @@ export function AccountSettings() {
       }}><option value="light">Light · Paper</option><option value="dark">Dark</option></select></label>
     </section>
     <Section title="Data and privacy"><div className={`${css.panel} ${css.textStack}`}>
-      <p>Your documents and conversations are private to your workspace. When you ask a question, OpenAI receives your question and the passages needed to answer it.</p>
+      <p>Your documents and conversations are private to your workspace. When you ask a question, your selected provider receives your question and the passages needed to answer it.</p>
       <div><Button variant="danger" onClick={() => setClearing(true)}>Clear study data</Button></div>
     </div></Section>
     {isAdmin && <Section title="Administration"><ButtonLink href="/admin"><Shield /> Admin settings</ButtonLink></Section>}
     <Section title="Model access"><Link className={ui.textButton} href="/settings/models">AI settings <ArrowRight /></Link></Section>
     {clearing && <Dialog title="Clear study data?" onClose={() => { if (!busy) setClearing(false); }}>
-      <div className={ui.form}><p>Remove your subjects, PDFs, conversations, and personal OpenAI connection?</p>
+      <div className={ui.form}><p>Remove your vaults, PDFs, conversations, and personal AI connection?</p>
         {status && <p role="alert">{status}</p>}
         <div className={ui.formActions}><Button onClick={() => setClearing(false)} disabled={busy}>Cancel</Button>
           <Button variant="danger" disabled={busy} onClick={() => act(async () => {

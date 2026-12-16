@@ -17,7 +17,7 @@
 .headerRight nav a:hover, .headerRight nav a:focus-visible { color: var(--color-primary); }
 .headerRight > a { white-space: nowrap; }
 .brand img { width: 142px; height: auto; }
-.landing { width: min(100%, 1320px); margin: auto; padding: clamp(30px, 4vw, 46px) clamp(22px, 3.4vw, 44px) 30px; }
+.landing { width: 100%; padding: clamp(30px, 4vw, 46px) clamp(18px, 2vw, 28px) 30px; }
 .hero { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); align-items: center; gap: clamp(30px, 6vw, 82px); }
 .hero > * { min-width: 0; }
 .hero > :first-child { animation: rise-in 520ms ease-out both; }
@@ -31,7 +31,7 @@
 .preview h2 { font-size: clamp(16px, 1.45vw, 20px); margin: 2px 0 13px; }
 .source { display: flex; align-items: center; gap: 10px; margin-top: 11px; }
 .source small { display: block; color: var(--color-muted); }
-.source > :last-child { min-width: 0; margin-left: auto; text-align: right; overflow-wrap: anywhere; }
+.source > :last-child { min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--color-border); margin-top: clamp(30px, 3.5vw, 44px); }
 .step { padding: 18px clamp(14px, 1.5vw, 24px) 19px; border-right: 1px solid var(--color-border); transition: background var(--motion-normal) ease; animation: rise-in 480ms ease-out both; }
 .step:nth-child(2) { animation-delay: 70ms; }

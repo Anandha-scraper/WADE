@@ -131,8 +131,8 @@ export function Documents({ subject, fileId, upload, page }: { subject?: string;
       {feedback && <p className={css.feedback} role="status">{feedback}</p>}
       <div className={css.toolbar}>
         <SearchField label="Search documents" value={query} onChange={setQuery} />
-        <select className={ui.control} aria-label="Filter by subject" value={filter} onChange={(event) => setFilter(event.target.value)}>
-          <option value="">All subjects</option>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        <select className={ui.control} aria-label="Filter by vault" value={filter} onChange={(event) => setFilter(event.target.value)}>
+          <option value="">All vaults</option>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
         <select className={ui.control} aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="">All statuses</option>{statuses.map((item) => <option key={item}>{item}</option>)}
@@ -140,10 +140,10 @@ export function Documents({ subject, fileId, upload, page }: { subject?: string;
       </div>
       {shown.length ? <div className={css.tableWrap}>
         <table className={css.table} aria-label="Documents">
-          <thead><tr>{["Document", "Subject", "Size", "Pages", "Status", "Actions"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <thead><tr>{["Document", "Vault", "Size", "Pages", "Status", "Actions"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
           <tbody>{shown.map((file) => <tr key={file.id}>
             <td className={css.fileName}><strong>{file.name}</strong><small>PDF</small></td>
-            <td data-label="Subject">{subjects.find((item) => item.id === file.subjectId)?.name ?? "Unavailable"}</td>
+            <td data-label="Vault">{subjects.find((item) => item.id === file.subjectId)?.name ?? "Unavailable"}</td>
             <td data-label="Size">{formatSize(file.size)}</td><td data-label="Pages">{file.pages ?? "—"}</td>
             <td data-label="Status"><Badge tone={file.status === "Ready" ? "success" : file.status === "Failed" ? "failure" : "warning"}>{file.status}</Badge></td>
             <td><button className={ui.textButton} type="button" aria-label={`View ${file.name}`} onClick={() => setDetail(file.id)}>{file.status === "Ready" ? "Open" : "Details"}</button></td>
@@ -153,7 +153,7 @@ export function Documents({ subject, fileId, upload, page }: { subject?: string;
       {inspected && <DocumentDetail key={inspected.id} file={inspected} page={page} close={() => setDetail("")} replace={() => { setDetail(""); openUpload(null, inspected); }} />}
       {uploading && <Dialog title={replacing ? "Replace PDF" : "Add a PDF"} onClose={() => { if (!reading) setUploading(false); }}>
         {subjects.length ? <form className={ui.form} onSubmit={submit}>
-          <label className={ui.field}>Subject
+          <label className={ui.field}>Vault
             <select className={ui.control} name="subject" defaultValue={replacing?.subjectId || filter || subjects[0].id}>
               {subjects.filter((item) => !replacing || item.id === replacing.subjectId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
@@ -164,7 +164,7 @@ export function Documents({ subject, fileId, upload, page }: { subject?: string;
           <p className={css.formHelp}>Use a text-based PDF with at most 100 pages. Keep this tab open while WADE extracts the text.</p>
           {error && <p role="alert" className={ui.error}>{error}</p>}
           <div className={ui.formActions}><Button onClick={() => setUploading(false)} disabled={reading}>Cancel</Button><Button variant="primary" type="submit" disabled={reading}>{reading ? "Reading PDF…" : replacing ? "Replace PDF" : "Add PDF"}</Button></div>
-        </form> : <Empty title="Create a subject first" detail="A PDF needs a subject to appear in the library."><Link href="/subjects" className={ui.textButton}>Go to subjects</Link></Empty>}
+        </form> : <Empty title="Create a vault first" detail="A PDF needs a vault to appear in the library."><Link href="/vaults" className={ui.textButton}>Go to vaults</Link></Empty>}
       </Dialog>}
     </div>
   );
