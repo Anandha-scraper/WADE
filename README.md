@@ -26,3 +26,19 @@ npm run lint
 npm run typecheck
 npm run build
 ```
+
+## Firebase Hosting
+
+Build the static frontend and publish to the existing WADE project using a Firebase account with access to it.
+
+```sh
+npm run build:hosting
+npx firebase-tools deploy --only hosting --project wade-rag
+```
+
+The static build writes to `out/`. For Hosting, set demo and admin preview environment values before building. Browser-created chats and subjects use query parameters on exported routes so they can be reopened after a refresh.
+
+GitHub Actions publishes the static build on pushes to `deploy-frontend`.
+Promote changes from `main` to that branch when they are ready for the live site.
+The deployment job uses a Google Cloud workload identity restricted to this repository,
+the deployment branch, and the deployment workflow.

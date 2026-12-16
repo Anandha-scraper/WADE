@@ -1,7 +1,6 @@
-import { Conversation } from "@/features/chat/conversation";
+import { Suspense } from "react";
+import { ConversationRoute } from "@/features/chat/conversation";
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ subject?: string | string[] }> }) {
-  const { subject } = await searchParams;
-  const id = typeof subject === "string" ? subject : undefined;
-  return <Conversation key={id ?? "new"} initialSubject={id} />;
+export default function Page() {
+  return <Suspense fallback={<p role="status">Loading study session…</p>}><ConversationRoute /></Suspense>;
 }

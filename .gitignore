@@ -8,3 +8,7 @@
 !/.env.example
 /playwright-report/
 /.playwright-cli/
+/.firebase/
+/firebase-debug*.log
+
+/gha-creds-*.json

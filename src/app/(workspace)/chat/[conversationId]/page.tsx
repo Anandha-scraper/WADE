@@ -1,11 +1,12 @@
-import { Conversation } from "@/features/chat/conversation";
+import { Suspense } from "react";
+import { ConversationRoute } from "@/features/chat/conversation";
+import { initialWorkspace } from "@/mocks/fixtures";
 
-export default async function Page({ params, searchParams }: {
-  params: Promise<{ conversationId: string }>;
-  searchParams: Promise<{ source?: string | string[] }>;
-}) {
+export function generateStaticParams() {
+  return initialWorkspace.conversations.map(({ id }) => ({ conversationId: id }));
+}
+
+export default async function Page({ params }: { params: Promise<{ conversationId: string }> }) {
   const { conversationId } = await params;
-  const { source } = await searchParams;
-  const citation = typeof source === "string" ? source : undefined;
-  return <Conversation key={JSON.stringify([conversationId, citation])} id={conversationId} initialSource={citation} />;
+  return <Suspense fallback={<p role="status">Loading study session…</p>}><ConversationRoute conversationId={conversationId} /></Suspense>;
 }

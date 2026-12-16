@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { FileText, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { Badge, Button, Dialog, Empty, SearchField } from "@/components/ui";
@@ -12,6 +13,14 @@ import css from "@/styles/features/library.module.css";
 import ui from "@/styles/ui/primitives.module.css";
 
 const statuses: MaterialStatus[] = ["Ready", "Processing", "Queued", "Uploading", "Failed"];
+
+export function DocumentsRoute() {
+  const search = useSearchParams();
+  const subject = search.get("subject") ?? undefined;
+  const fileId = search.get("file") ?? undefined;
+  const upload = search.get("upload") === "1";
+  return <Documents key={JSON.stringify([subject, fileId, upload])} subject={subject} fileId={fileId} upload={upload} />;
+}
 
 function DocumentDetail({ file, close, replace }: { file: Material; close: () => void; replace: () => void }) {
   const [removing, setRemoving] = useState(false);

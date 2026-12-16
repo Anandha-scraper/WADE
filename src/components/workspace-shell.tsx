@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Activity, ChevronDown, FileText, Folder, Home, Menu, MessageSquare, Plus, Settings, Shield, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { providers } from "@/mocks/fixtures";
+import { subjectHref } from "@/services/demo-routes";
 import { updateDemoUploads, useWorkspace } from "@/services/workspace";
 import { Brand } from "./brand";
 import { ButtonLink, Dialog } from "./ui";
@@ -43,7 +44,7 @@ function SidebarContent({ path, admin, close }: { path: string; admin: boolean; 
         <nav aria-label="Your subjects" className={css.navGroup}>
           <p className={ui.eyebrow}>Your subjects</p>
           {subjects.map((subject) => {
-            const href = "/subjects/" + subject.id;
+            const href = subjectHref(subject.id);
             const count = materials.filter(({ subjectId }) => subjectId === subject.id).length;
             return <Link key={subject.id} href={href} onClick={close} className={css.navItem} aria-current={path === href ? "page" : undefined}>
               <Folder />{subject.id === "dbms" ? "DBMS" : subject.name}<small>{count}</small>

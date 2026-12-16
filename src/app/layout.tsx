@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
+import { staticExport } from "@/services/config";
 import "@fontsource-variable/dm-sans/wght.css";
 import "@fontsource/instrument-serif/400.css";
 import "@fontsource/instrument-serif/400-italic.css";
 import "@/styles/tokens.css";
 import "@/styles/globals.css";
-
-export const dynamic = "force-dynamic";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -20,6 +20,7 @@ export const metadata: Metadata = {
   icons: { icon: "/brand/wade-favicon.svg" },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  if (!staticExport) await connection();
   return <html lang="en"><body><a className="skip-link" href="#main-content">Skip to content</a>{children}</body></html>;
 }

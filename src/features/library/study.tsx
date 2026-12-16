@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, FileText, Folder, MessageSquare, Plus, Trash2, Upload } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Badge, Button, ButtonLink, Dialog, Empty } from "@/components/ui";
 import { providers } from "@/mocks/fixtures";
+import { conversationHref, subjectHref } from "@/services/demo-routes";
 import { limits, useWorkspace, workspace } from "@/services/workspace";
 import type { Conversation, Subject } from "@/services/workspace-types";
 import { PageHeading, Section, Stat } from "./structure";
@@ -20,7 +21,7 @@ function SubjectCard({ subject }: { subject: Subject }) {
   return <article className={css.card}>
     <div className={css.cardTop}><span className={ui.square}><Folder /></span><Badge>{files.length} PDF{files.length === 1 ? "" : "s"}</Badge></div>
     <h3>{subject.name}</h3>{subject.description && <p>{subject.description}</p>}
-    <div className={css.cardFoot}><Link className={ui.textButton} href={"/subjects/" + subject.id}>Open subject <ArrowRight /></Link><small>{working ? `${working} processing` : `${ready} ready`}</small></div>
+    <div className={css.cardFoot}><Link className={ui.textButton} href={subjectHref(subject.id)}>Open subject <ArrowRight /></Link><small>{working ? `${working} processing` : `${ready} ready`}</small></div>
   </article>;
 }
 
@@ -30,7 +31,7 @@ function RecentList({ conversations }: { conversations: Conversation[] }) {
     const count = conversation.turns.at(-1)?.answer.sources.length ?? 0;
     const subject = subjects.find((item) => item.id === conversation.subjectId);
     return (
-      <Link href={"/chat/" + conversation.id} key={conversation.id} className={`${css.row} ${css.rowAction}`}>
+      <Link href={conversationHref(conversation.id)} key={conversation.id} className={`${css.row} ${css.rowAction}`}>
         <span className={ui.square}><MessageSquare /></span>
         <span className={css.rowContent}><strong>{conversation.title}</strong><small>{subject?.name ?? "Subject"} · {conversation.date}</small></span>
         {count > 0 && <Badge tone="blue">{count} citation{count === 1 ? "" : "s"}</Badge>}
@@ -80,7 +81,7 @@ function CreateSubject({ onClose }: { onClose: () => void }) {
     const id = crypto.randomUUID();
     workspace.update((state) => ({ ...state, subjects: [...state.subjects, { id, name, description }] }));
     onClose();
-    router.push("/subjects/" + id);
+    router.push(subjectHref(id));
   }
 
   return <Dialog title="Create subject" onClose={onClose}>
@@ -91,6 +92,11 @@ function CreateSubject({ onClose }: { onClose: () => void }) {
       <div className={ui.formActions}><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit">Create subject</Button></div>
     </form>
   </Dialog>;
+}
+
+export function SubjectsRoute() {
+  const id = useSearchParams().get("subject");
+  return id ? <SubjectDetail key={id} id={id} /> : <Subjects />;
 }
 
 export function Subjects() {
@@ -104,7 +110,7 @@ export function Subjects() {
         action={<Button onClick={() => setCreating(true)}><Plus /> Create subject</Button>} />
       {subjects.length > 0 ? <div className={css.grid}>{subjects.map((subject) => <SubjectCard subject={subject} key={subject.id} />)}</div>
         : <Empty title="No subjects yet" detail="Create a subject to organize the documents you want to study." />}
-      {recent && recent.length > 0 && <Section title={first.name + " · Recent documents"} action={<Link href={"/subjects/" + first.id} className={ui.textButton}>View subject <ArrowRight /></Link>}>
+      {recent && recent.length > 0 && <Section title={first.name + " · Recent documents"} action={<Link href={subjectHref(first.id)} className={ui.textButton}>View subject <ArrowRight /></Link>}>
         <div className={css.list}>{recent.map((file) => (
           <Link key={file.id} href={"/documents?subject=" + first.id + "&file=" + file.id} className={`${css.row} ${css.rowAction}`}>
             <span className={ui.square}><FileText /></span><span className={css.rowContent}><strong>{file.name}</strong><small>{file.pages ? file.pages + " pages" : "Text-based PDF"}</small></span><Badge tone={file.status === "Ready" ? "success" : undefined}>{file.status}</Badge>

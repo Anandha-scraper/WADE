@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Bookmark, MessageSquare, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Badge, Button, ButtonLink, Dialog, Empty, SearchField } from "@/components/ui";
+import { conversationHref } from "@/services/demo-routes";
 import { useWorkspace, workspace } from "@/services/workspace";
 import { PageHeading } from "./structure";
 import ui from "@/styles/ui/primitives.module.css";
@@ -53,7 +54,7 @@ export function History() {
       {shown.length ? <div className={css.list}>{shown.map((item) =>
         <div className={css.row} key={item.id}>
           <span className={ui.square}><MessageSquare /></span>
-          <div className={css.rowContent}><Link href={"/chat/" + item.id}><strong>{item.title}</strong></Link><small>{subjects.find((subject) => subject.id === item.subjectId)?.name ?? "Subject unavailable"} · {item.date}</small></div>
+          <div className={css.rowContent}><Link href={conversationHref(item.id)}><strong>{item.title}</strong></Link><small>{subjects.find((subject) => subject.id === item.subjectId)?.name ?? "Subject unavailable"} · {item.date}</small></div>
           {item.saved && <Badge tone="blue">Bookmarked</Badge>}
           <div className={css.rowActions}>
             <button className={ui.textButton} type="button" onClick={() => openAction(item.id, "rename")} aria-label={`Rename ${item.title}`}>Rename</button>

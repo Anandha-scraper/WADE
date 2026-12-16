@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowUp, Paperclip, Square } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Button, ButtonLink, Dialog, Empty } from "@/components/ui";
 import { providers, suggestedQuestions } from "@/mocks/fixtures";
+import { conversationHref } from "@/services/demo-routes";
 import { limits, useWorkspace, workspace } from "@/services/workspace";
 import type { Conversation as ConversationData, Turn } from "@/services/workspace-types";
 import { AnswerMessage } from "./answer-message";
@@ -21,6 +22,14 @@ function subscribeDesktop(listener: () => void) {
 }
 const isDesktop = () => window.matchMedia(desktopQuery).matches;
 const desktopOnServer = () => true;
+
+export function ConversationRoute({ conversationId }: { conversationId?: string }) {
+  const search = useSearchParams();
+  const id = conversationId ?? search.get("conversation") ?? undefined;
+  const subject = search.get("subject") ?? undefined;
+  const source = search.get("source") ?? undefined;
+  return <Conversation key={JSON.stringify([id, subject, source])} id={id} initialSubject={subject} initialSource={source} />;
+}
 
 export function Conversation({ id, initialSubject, initialSource }: { id?: string; initialSubject?: string; initialSource?: string }) {
   const state = useWorkspace();
@@ -113,7 +122,7 @@ export function Conversation({ id, initialSubject, initialSource }: { id?: strin
       setQuestion("");
       setConflicts(false);
       setSourcePick({ turnId: turn.id });
-      if (!existing) router.replace("/chat/" + chat.id);
+      if (!existing) router.replace(conversationHref(chat.id));
       else textarea.current?.focus({ preventScroll: true });
     }, 560);
   }
