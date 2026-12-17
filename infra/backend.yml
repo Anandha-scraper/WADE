@@ -15,6 +15,14 @@ Parameters:
     Type: String
     Default: DISABLED
     AllowedValues: [ENABLED, DISABLED]
+  LambdaReservedConcurrency:
+    Type: Number
+    Default: 5
+    AllowedValues: [0, 5]
+    Description: Use 0 to share the account concurrency quota in isolated staging.
+
+Conditions:
+  ReserveLambdaConcurrency: !Equals [!Ref LambdaReservedConcurrency, '5']
 
 Resources:
   Logs:
@@ -59,7 +67,10 @@ Resources:
       Architectures: [x86_64]
       MemorySize: 768
       Timeout: 85
-      ReservedConcurrentExecutions: 5
+      ReservedConcurrentExecutions: !If
+        - ReserveLambdaConcurrency
+        - !Ref LambdaReservedConcurrency
+        - !Ref 'AWS::NoValue'
       Role: !GetAtt RuntimeRole.Arn
       Environment:
         Variables:

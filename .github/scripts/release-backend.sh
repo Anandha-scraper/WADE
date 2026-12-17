@@ -8,11 +8,15 @@ set -Eeuo pipefail
 : "${WADE_RUNTIME_SECRET_ARN:?Set the runtime secret ARN}"
 : "${WADE_SUPABASE_URL:?Set the Supabase URL}"
 : "${WADE_SUPABASE_PROJECT:?Set the Supabase project reference}"
-: "${WADE_SUPABASE_DB_URL:?Set the Supabase migration connection}"
 : "${SUPABASE_ACCESS_TOKEN:?Set the Supabase release token}"
 
 [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
 [[ "$WADE_SUPABASE_URL" == "https://$WADE_SUPABASE_PROJECT.supabase.co" ]]
+reserved_concurrency=${WADE_LAMBDA_RESERVED_CONCURRENCY:-5}
+if [[ "$reserved_concurrency" != 5 && "$reserved_concurrency" != 0 ]]; then
+  printf 'WADE_LAMBDA_RESERVED_CONCURRENCY must be 5 or 0.\n' >&2
+  exit 1
+fi
 function_name="$WADE_STACK-rag"
 release_dir=$(mktemp -d)
 trap 'rm -rf -- "$release_dir"' EXIT
@@ -25,8 +29,7 @@ if [[ -n "$smoke_origin" && ! "$smoke_origin" =~ ^https://[a-z0-9][a-z0-9.-]*(:[
 fi
 
 edge_info() {
-  curl -fsS --max-time 20 -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-    "https://api.supabase.com/v1/projects/$WADE_SUPABASE_PROJECT/functions" |
+  "${supabase[@]}" functions list --remote="$WADE_SUPABASE_PROJECT" --output json |
     jq -ce 'if type == "array" then first(.[] | select(.slug == "wade" and .status != "REMOVED")) // {}
       else error("Invalid Supabase function inventory") end'
 }
@@ -103,12 +106,13 @@ fi
 printf 'Previous Lambda version: %s. Previous Supabase Edge version: %s.\n' "${previous_version:-none}" "${old_edge:-none}"
 
 # Migrations expand the schema before either runtime calls the new SQL functions.
-"${supabase[@]}" db push --remote="$WADE_SUPABASE_DB_URL" --skip-vault --yes
+"${supabase[@]}" db push --remote="${WADE_SUPABASE_DB_URL:-$WADE_SUPABASE_PROJECT}" --skip-vault --yes
 sam deploy --template-file infra/backend.yml --stack-name "$WADE_STACK" \
   --s3-bucket "$WADE_ARTIFACT_BUCKET" --s3-prefix "$WADE_STACK" --role-arn "$WADE_CLOUDFORMATION_ROLE_ARN" \
   --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset \
   --parameter-overrides "SupabaseUrl=$WADE_SUPABASE_URL" "RuntimeSecretArn=$WADE_RUNTIME_SECRET_ARN" \
-    "ReleaseSha=$GITHUB_SHA" "WorkerSchedule=${WADE_WORKER_SCHEDULE:-DISABLED}"
+    "ReleaseSha=$GITHUB_SHA" "WorkerSchedule=${WADE_WORKER_SCHEDULE:-DISABLED}" \
+    "LambdaReservedConcurrency=$reserved_concurrency"
 
 api_url=$(aws cloudformation describe-stacks --stack-name "$WADE_STACK" \
   --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue | [0]' --output text)
