@@ -107,7 +107,8 @@ export async function structuredAnswer(
           ? result.candidates?.[0]?.content?.parts?.map(part => part.text ?? "").join("")
           : result.choices?.[0]?.message?.content;
     const data = typeof output === "string" ? JSON.parse(output) : output;
-    if (!data || typeof data.answer !== "string" || !data.answer.trim() || !Array.isArray(data.citations) ||
+    if (!data || typeof data.answer !== "string" || (data.status !== "insufficient" && !data.answer.trim()) ||
+      !Array.isArray(data.citations) ||
       !data.citations.every((citation: unknown) => typeof citation === "string") ||
       !["supported", "partial", "conflict", "insufficient"].includes(data.status)) throw new Error("Invalid response");
     return { data: data as { status: string; answer: string; citations: string[] }, model: result.model ?? result.modelVersion ?? model };
