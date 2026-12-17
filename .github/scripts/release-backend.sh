@@ -8,7 +8,6 @@ set -Eeuo pipefail
 : "${WADE_RUNTIME_SECRET_ARN:?Set the runtime secret ARN}"
 : "${WADE_SUPABASE_URL:?Set the Supabase URL}"
 : "${WADE_SUPABASE_PROJECT:?Set the Supabase project reference}"
-: "${SUPABASE_ACCESS_TOKEN:?Set the Supabase release token}"
 
 [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
 [[ "$WADE_SUPABASE_URL" == "https://$WADE_SUPABASE_PROJECT.supabase.co" ]]
