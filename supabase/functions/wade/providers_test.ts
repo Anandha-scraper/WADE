@@ -1,4 +1,4 @@
-import { detectProvider, RequestError, validateKey } from "./providers.ts";
+import { detectProvider, RequestError, structuredAnswer, validateKey } from "./providers.ts";
 
 const sample = { status: "insufficient", answer: "OK", citations: [] };
 const json = JSON.stringify(sample);
@@ -43,4 +43,21 @@ Deno.test("tries the next approved model only when the first is unavailable", as
     return calls === 1 ? new Response(null, { status: 404 }) : Response.json({ output: [{ content: [{ type: "output_text", text: json }] }] });
   });
   if (calls !== 2 || result.model !== "gpt-4.1-nano") throw new Error("Expected approved fallback");
+});
+
+Deno.test("accepts an empty Groq answer when the model reports insufficient evidence", async () => {
+  const respond = (status: string): typeof fetch => async () => Response.json({
+    choices: [{ message: { content: JSON.stringify({ status, answer: "", citations: [] }) } }],
+  });
+  const result = await structuredAnswer("gsk_test123", "openai/gpt-oss-20b", "", "", 1024, respond("insufficient"));
+  if (result.data.status !== "insufficient" || result.data.citations.length !== 0) {
+    throw new Error("Expected a valid abstention");
+  }
+
+  try {
+    await structuredAnswer("gsk_test123", "openai/gpt-oss-20b", "", "", 1024, respond("supported"));
+    throw new Error("Unexpected empty supported answer");
+  } catch (error) {
+    if (!(error instanceof RequestError) || error.status !== 502) throw error;
+  }
 });

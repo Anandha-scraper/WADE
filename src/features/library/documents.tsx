@@ -23,7 +23,9 @@ export function DocumentsRoute() {
   return <Documents key={JSON.stringify([subject, fileId, upload, page])} subject={subject} fileId={fileId} upload={upload} page={page} />;
 }
 
-function DocumentDetail({ file, page, close, replace }: { file: Material; page: number; close: () => void; replace: () => void }) {
+function DocumentDetail({ file, page, close, replace, serverIndex }: {
+  file: Material; page: number; close: () => void; replace: () => void; serverIndex?: boolean;
+}) {
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -52,7 +54,7 @@ function DocumentDetail({ file, page, close, replace }: { file: Material; page: 
             : <>
               <Button variant="danger" onClick={() => setRemoving(true)}>Remove PDF</Button>
               {file.status !== "Uploading" && <Button disabled={busy} onClick={() => run(async () => setUrl(await workspace.fileUrl(file.id)))}>Get PDF link</Button>}
-              {["Failed", "Processing"].includes(file.status) && <Button disabled={busy} onClick={() => run(() => indexPdf(file.id))}>{busy ? "Working…" : "Process PDF"}</Button>}
+              {["Failed", "Processing"].includes(file.status) && <Button disabled={busy} onClick={() => run(() => serverIndex ? workspace.mutate("file_process", { id: file.id }) : indexPdf(file.id))}>{busy ? "Working…" : "Process PDF"}</Button>}
               {(file.status === "Ready") && <Button onClick={replace}>Replace PDF</Button>}
             </>}
         </div>
@@ -62,7 +64,7 @@ function DocumentDetail({ file, page, close, replace }: { file: Material; page: 
 }
 
 export function Documents({ subject, fileId, upload, page }: { subject?: string; fileId?: string; upload: boolean; page: number }) {
-  const { subjects, materials, limits } = useWorkspace();
+  const { subjects, materials, limits, serverIndex } = useWorkspace();
   const [filter, setFilter] = useState(subject ?? "");
   const [status, setStatus] = useState("");
   const [query, setQuery] = useState("");
@@ -99,15 +101,17 @@ export function Documents({ subject, fileId, upload, page }: { subject?: string;
     if (chosen.size > limits.fileBytes) return setError(`Choose a PDF that is ${formatSize(limits.fileBytes)} or smaller.`);
     setReading(true);
     try {
-      const { id } = await workspace.upload(chosen, subjectId, replacementId || undefined);
+      const { id, serverIndex: queued } = await workspace.upload(chosen, subjectId, replacementId || undefined);
       setFilter(subjectId);
       setStatus("");
       setQuery("");
       setUploading(false);
       setProvidedFile(null);
-      setFeedback(`${chosen.name} uploaded. Extracting text…`);
-      void indexPdf(id, chosen).then(() => setFeedback(`${chosen.name} is ready.`),
-        (failure: Error) => setFeedback(failure.message));
+      setFeedback(queued ? `${chosen.name} uploaded for processing.` : `${chosen.name} uploaded. Extracting text…`);
+      if (!queued) {
+        void indexPdf(id, chosen).then(() => setFeedback(`${chosen.name} is ready.`),
+          (failure: Error) => setFeedback(failure.message));
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "The upload failed.");
     } finally {
@@ -150,7 +154,7 @@ export function Documents({ subject, fileId, upload, page }: { subject?: string;
           </tr>)}</tbody>
         </table></div>
         : <Empty title="No documents found" detail="Try a different search or clear your filters." />}
-      {inspected && <DocumentDetail key={inspected.id} file={inspected} page={page} close={() => setDetail("")} replace={() => { setDetail(""); openUpload(null, inspected); }} />}
+      {inspected && <DocumentDetail key={inspected.id} serverIndex={serverIndex} file={inspected} page={page} close={() => setDetail("")} replace={() => { setDetail(""); openUpload(null, inspected); }} />}
       {uploading && <Dialog title={replacing ? "Replace PDF" : "Add a PDF"} onClose={() => { if (!reading) setUploading(false); }}>
         {subjects.length ? <form className={ui.form} onSubmit={submit}>
           <label className={ui.field}>Vault

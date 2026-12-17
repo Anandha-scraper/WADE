@@ -2,18 +2,88 @@ name: Deploy frontend
 
 on:
   push:
+    branches: [main, deploy-frontend]
+  pull_request:
     branches: [deploy-frontend]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: wade-rag-live-hosting
+  group: wade-frontend-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  # Keep queued releases in order without cancelling an active rollback.
   queue: max
 
 jobs:
+  promote:
+    name: Reconcile frontend promotion
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.WADE_PROMOTION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.WADE_PROMOTION_CLIENT_ID }}
+          private-key: ${{ secrets.WADE_PROMOTION_APP_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+      - run: node .github/scripts/promotion.mjs reconcile frontend
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          WADE_PROMOTION_BOT: ${{ vars.WADE_PROMOTION_BOT }}
+
+  check:
+    name: Frontend promotion check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_wade_ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build:hosting
+
+  gate:
+    name: Deployment gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/deploy-frontend' && vars.WADE_FRONTEND_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      deploy: ${{ steps.gate.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: node .github/scripts/promotion.mjs gate frontend
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WADE_PROMOTION_BOT: ${{ vars.WADE_PROMOTION_BOT }}
+
   build:
-    name: Check and build
+    name: Build frontend release
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -30,9 +100,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - name: Check live backend configuration
-        run: test -n "$NEXT_PUBLIC_SUPABASE_URL" && test -n "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+      - run: test -n "$NEXT_PUBLIC_SUPABASE_URL" && test -n "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
       - run: npm run build:hosting
+      - run: printf '%s\n' "$GITHUB_SHA" > out/wade-release.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wade-frontend
@@ -44,7 +114,7 @@ jobs:
     name: Publish to Firebase Hosting
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
@@ -61,45 +131,31 @@ jobs:
           name: wade-frontend
           path: out/
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        id: google
         with:
           workload_identity_provider: projects/116064243972/locations/global/workloadIdentityPools/wade-github/providers/frontend
           service_account: wade-hosting-ci@wade-rag.iam.gserviceaccount.com
           project_id: wade-rag
-      - name: Deploy frontend
-        run: npx --yes firebase-tools@15.39.0 deploy --only hosting --project wade-rag --non-interactive --message "GitHub Actions $GITHUB_SHA"
-      - name: Check live routes
-        run: |
-          curl -fsS --retry 4 --retry-all-errors --max-time 20 -o "$RUNNER_TEMP/wade-index.html" "https://wade-rag.web.app/?deployment=$GITHUB_SHA"
-          grep -q '<title>WADE' "$RUNNER_TEMP/wade-index.html"
-          curl -fsS --retry 4 --retry-all-errors --max-time 20 -o /dev/null 'https://wade-rag.web.app/auth/callback'
-          curl -fsS --retry 4 --retry-all-errors --max-time 20 -o /dev/null 'https://wade-rag.web.app/vaults'
+          token_format: access_token
+      - run: bash .github/scripts/release-frontend.sh
+        env:
+          WADE_FIREBASE_PROJECT: wade-rag
+          WADE_FIREBASE_SITE: wade-rag
+          WADE_FIREBASE_TOKEN: ${{ steps.google.outputs.access_token }}
 
   prune:
-    name: Keep latest deployment run
+    name: Prune old frontend deployment runs
     needs: deploy
-    if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/deploy-frontend' }}
+    if: success() && vars.WADE_PRUNE_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: write
-    env:
-      GH_TOKEN: ${{ github.token }}
+      contents: read
     steps:
-      - name: Delete older completed deployment runs
-        shell: bash
-        run: |
-          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_NUMBER" =~ ^[0-9]+$ ]]
-          actions="repos/$GITHUB_REPOSITORY/actions"
-          workflow_id=$(gh api "$actions/runs/$GITHUB_RUN_ID" --jq '.workflow_id')
-          [[ "$workflow_id" =~ ^[0-9]+$ ]]
-          # Filter locally because the status-filtered endpoint can omit completed runs.
-          old_ids=$(gh api --paginate "$actions/workflows/$workflow_id/runs?per_page=100" \
-            --jq ".workflow_runs[] | select(
-              .head_branch == \"deploy-frontend\" and .event == \"push\" and .status == \"completed\"
-              and .id != $GITHUB_RUN_ID and .run_number < $GITHUB_RUN_NUMBER
-            ) | .id")
-          while IFS= read -r id; do
-            [[ -n "$id" ]] || continue
-            gh api --method DELETE "$actions/runs/$id"
-            echo "Deleted deployment run $id"
-          done <<< "$old_ids"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node .github/scripts/promotion.mjs prune frontend
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,177 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: WADE hybrid retrieval API and scheduled private PDF indexer
+
+Parameters:
+  SupabaseUrl:
+    Type: String
+    AllowedPattern: 'https://[A-Za-z0-9.-]+'
+  RuntimeSecretArn:
+    Type: String
+  ReleaseSha:
+    Type: String
+    AllowedPattern: '[a-f0-9]{40}'
+  WorkerSchedule:
+    Type: String
+    Default: DISABLED
+    AllowedValues: [ENABLED, DISABLED]
+  LambdaReservedConcurrency:
+    Type: Number
+    Default: 5
+    AllowedValues: [0, 5]
+    Description: Use 0 to share the account concurrency quota in isolated staging.
+
+Conditions:
+  ReserveLambdaConcurrency: !Equals [!Ref LambdaReservedConcurrency, '5']
+
+Resources:
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-rag'
+      RetentionInDays: 14
+
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ReadWadeRuntimeSecret
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref RuntimeSecretArn
+        - PolicyName: WriteWadeLogs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+
+  Rag:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-rag'
+      CodeUri: ../backend/dist/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      MemorySize: 768
+      Timeout: 85
+      ReservedConcurrentExecutions: !If
+        - ReserveLambdaConcurrency
+        - !Ref LambdaReservedConcurrency
+        - !Ref 'AWS::NoValue'
+      Role: !GetAtt RuntimeRole.Arn
+      Environment:
+        Variables:
+          WADE_SUPABASE_URL: !Ref SupabaseUrl
+          WADE_SECRET_ARN: !Ref RuntimeSecretArn
+          WADE_RELEASE_SHA: !Ref ReleaseSha
+          MASTRA_TELEMETRY_DISABLED: 'true'
+
+  BootstrapVersion:
+    Type: AWS::Lambda::Version
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      FunctionName: !Ref Rag
+      Description: Initial immutable version
+
+  LiveAlias:
+    Type: AWS::Lambda::Alias
+    Properties:
+      Name: live
+      FunctionName: !Ref Rag
+      FunctionVersion: !GetAtt BootstrapVersion.Version
+
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub '${AWS::StackName}-rag'
+      ProtocolType: HTTP
+
+  ApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref Api
+      StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
+
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Ref LiveAlias
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 29000
+
+  Health:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: GET /healthz
+      Target: !Sub 'integrations/${Integration}'
+
+  Ask:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: POST /internal/ask
+      Target: !Sub 'integrations/${Integration}'
+
+  AllowHealth:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref LiveAlias
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/GET/healthz'
+
+  AllowAsk:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref LiveAlias
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/POST/internal/ask'
+
+  IndexSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      ScheduleExpression: rate(1 minute)
+      State: !Ref WorkerSchedule
+      Targets:
+        - Id: WadeIndex
+          Arn: !Ref LiveAlias
+          Input: '{"operation":"index"}'
+          RetryPolicy:
+            MaximumRetryAttempts: 0
+            MaximumEventAgeInSeconds: 60
+
+  AllowIndex:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref LiveAlias
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt IndexSchedule.Arn
+
+Outputs:
+  FunctionName:
+    Value: !Ref Rag
+  ApiUrl:
+    Value: !GetAtt Api.ApiEndpoint

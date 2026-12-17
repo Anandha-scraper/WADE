@@ -31,6 +31,7 @@ type Limits = { subjects: number; files: number; fileBytes: number; chats: numbe
 type Workspace = {
   email: string;
   isAdmin: boolean;
+  serverIndex?: boolean;
   subjects: Subject[];
   materials: Material[];
   conversations: Conversation[];
@@ -169,7 +170,7 @@ export const workspace = {
   async upload(file: File, subject: string, replacement?: string) {
     const query = new URLSearchParams({ upload: "1", subject, name: file.name });
     if (replacement) query.set("replacement", replacement);
-    const result = await request<{ id: string }>(file, { query });
+    const result = await request<{ id: string; serverIndex?: boolean }>(file, { query });
     await refresh();
     return result;
   },
