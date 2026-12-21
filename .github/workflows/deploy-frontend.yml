@@ -3,44 +3,18 @@ name: Deploy frontend
 on:
   push:
     branches: [main, deploy-frontend]
-  pull_request:
-    branches: [deploy-frontend]
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: wade-frontend-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  group: wade-frontend-${{ github.ref }}
   # Keep queued releases in order without cancelling an active rollback.
   queue: max
 
 jobs:
-  promote:
-    name: Reconcile frontend promotion
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.WADE_PROMOTION_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        id: app
-        with:
-          client-id: ${{ vars.WADE_PROMOTION_CLIENT_ID }}
-          private-key: ${{ secrets.WADE_PROMOTION_APP_KEY }}
-          permission-contents: read
-          permission-pull-requests: write
-      - run: node .github/scripts/promotion.mjs reconcile frontend
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          WADE_PROMOTION_BOT: ${{ vars.WADE_PROMOTION_BOT }}
-
   check:
-    name: Frontend promotion check
-    if: github.event_name == 'pull_request'
+    name: Frontend checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -59,31 +33,10 @@ jobs:
       - run: npm run typecheck
       - run: npm run build:hosting
 
-  gate:
-    name: Deployment gate
-    if: github.event_name == 'push' && github.ref == 'refs/heads/deploy-frontend' && vars.WADE_FRONTEND_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      deploy: ${{ steps.gate.outputs.deploy }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - run: node .github/scripts/promotion.mjs gate frontend
-        id: gate
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WADE_PROMOTION_BOT: ${{ vars.WADE_PROMOTION_BOT }}
-
   build:
     name: Build frontend release
-    needs: gate
-    if: needs.gate.outputs.deploy == 'true'
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/deploy-frontend'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -146,7 +99,6 @@ jobs:
   prune:
     name: Prune old frontend deployment runs
     needs: deploy
-    if: success() && vars.WADE_PRUNE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -156,6 +108,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node .github/scripts/promotion.mjs prune frontend
+      - run: node .github/scripts/prune-runs.mjs frontend
         env:
           GH_TOKEN: ${{ github.token }}

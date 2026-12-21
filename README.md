@@ -31,7 +31,7 @@ npm run build:hosting
 npm ci --prefix backend
 npm run --prefix backend check
 npm run --prefix backend build
-node --test .github/scripts/promotion.test.mjs
+node --test .github/scripts/prune-runs.test.mjs
 npx --yes deno@2.9.9 check --no-lock --node-modules-dir=none supabase/functions/wade/index.ts
 npx --yes deno@2.9.9 test --no-lock --node-modules-dir=none supabase/functions/wade
 
@@ -47,22 +47,17 @@ npx --yes supabase@3.6.0 stop
 AWS_DEFAULT_REGION=ap-south-1 pipx run --spec aws-sam-cli==1.175.0 sam validate --lint --template-file infra/backend.yml
 ```
 
-## GitHub promotion
+## Deployment
 
-1. Review and merge the existing deployment-only history into `main`. Create `deploy-backend` at that aligned baseline before merging the backend implementation. Keep both live release switches off during setup.
-2. Install a WADE-only GitHub App with **Contents read** and **Pull requests write**. Set `WADE_PROMOTION_CLIENT_ID`, `WADE_PROMOTION_BOT` (the full login including `[bot]`), and the secret `WADE_PROMOTION_APP_KEY`. Set `WADE_PROMOTION_ENABLED=true` to enable reconciliation. A manual run on `main` also reconciles the open PRs.
-3. On each deployment branch, require a pull request, one approval with stale approval dismissal, and the corresponding **Frontend promotion check** or **Backend promotion check**. Restrict merge methods to merge commits and disable bypasses, force pushes, and branch deletion. Leave strict branch updates off so the deployment merge commits do not have to flow back into `main`. The deployment gate additionally verifies the repository owner's approval of the exact source commit and the owner's merge.
-4. Keep `main` as the source of both promotion PRs. Each workflow compares its component's paths against the deployment branch. A PR can include both components' changes. Review compatibility when that occurs. The deploy jobs use the reviewed merge commit. A failed release can be retried by rerunning its approved workflow or by promoting a reviewed fix or revert.
-5. Turn on each release with `WADE_FRONTEND_ENABLED=true` or `WADE_BACKEND_ENABLED=true` after staging. After confirming run cleanup, enable `WADE_PRUNE_ENABLED=true`. Each successful verified release retains the latest two successful and three failed deployment runs for its component.
+Push changes to `main` first. Both workflows run checks on `main` without deploying. To release a component, push the current `main` commit to its deployment branch:
 
-## Staging and production release
+```sh
+git push origin main:deploy-backend
+git push origin main:deploy-frontend
+```
 
-Use an isolated Firebase site, Supabase project, and AWS stack for staging. Verify a Google sign-in, a private upload through **Ready**, and a cited answer against a known PDF. Exercise a failed pre-deploy check, then force a failed post-deploy smoke check with a second staged version on each platform. Confirm the release is restored before enabling the production workflows. For a target with an existing `wade` Edge Function, confirm its source before setting the first rollback baseline SHA.
+Push each branch only when its component is ready to release. Each push runs checks before building and deploying that component. Failed runs remain available until the next successful deployment, which keeps its own run and removes older completed runs of that workflow. A failed release can be retried by rerunning its workflow or pushing a fix.
 
-Manual releases can use an authenticated Supabase CLI session. When `WADE_SUPABASE_DB_URL` is unset, migrations use the named project's CLI connection. For a dedicated staging AWS account that cannot reserve Lambda concurrency, set `WADE_LAMBDA_RESERVED_CONCURRENCY=0`. The staging function shares that account's regional Lambda quota and retains the API Gateway throttle. The production workflow uses the default reservation of five.
+The frontend deploys to Firebase Hosting using the `WADE_SUPABASE_URL` and `WADE_SUPABASE_PUBLISHABLE_KEY` repository variables. The backend workflow uses the `backend-production` environment, restricted to `deploy-backend`, for AWS and Supabase settings. AWS OIDC and Firebase workload identity are restricted to their deployment workflows. Keep the service and signing keys in the designated secret stores.
 
-- **Frontend.** Set repository variables `WADE_SUPABASE_URL` and `WADE_SUPABASE_PUBLISHABLE_KEY`. Keep the Firebase workload identity bound to this repository, the frontend workflow, and `deploy-frontend`. The deployment script accepts the isolated project, default Hosting site, and a Google access token for staging. Build the static export and write the build SHA to `out/wade-release.txt` before invoking it.
-- **Staging browser access.** Set `WADE_ALLOWED_ORIGINS` in the staging Supabase Edge Function environment to a comma-separated list of exact HTTPS origins, such as `https://wade-staging.web.app`. Set `WADE_SMOKE_ORIGIN` to the staging site origin when running the backend release script so it verifies the browser preflight. Configure Google OAuth for the staging Supabase callback and allow the staging site's `/auth/callback` URL in Supabase Auth.
-- **Backend.** Confirm the authorized AWS account, region, credits, and budget. The `backend-production` GitHub environment must allow only `deploy-backend`. Bind the AWS OIDC role to that environment and the WADE repository. Give the deploy role access to the dedicated artifact bucket, stack and Lambda release, and permission to pass only the separate CloudFormation execution role. Scope that execution role to the resources in `infra/backend.yml`. Use an S3 bucket in the same region as the stack and configure a budget alert.
-- **Backend settings.** Set environment variables in GitHub for `WADE_AWS_ROLE_ARN`, `WADE_AWS_REGION`, `WADE_STACK`, `WADE_ARTIFACT_BUCKET`, `WADE_CLOUDFORMATION_ROLE_ARN`, `WADE_RUNTIME_SECRET_ARN`, `WADE_SUPABASE_PROJECT`, `WADE_SUPABASE_URL`, and `WADE_EDGE_BASELINE_SHA` if the target already has an Edge Function and AWS has no previous release SHA. For a fresh Supabase project, the backend release applies migrations and publishes `wade` once the Lambda candidate passes its check. It then verifies that the live Lambda can generate a Supabase embedding. Verify that first release to establish a baseline, then exercise rollback with a second release candidate. If the first published version fails verification, there is no previous Edge version to restore. Set the environment secrets `WADE_SUPABASE_DB_URL` and `WADE_SUPABASE_ACCESS_TOKEN` for migration and Edge Function releases. The runtime Secrets Manager JSON holds `supabaseServiceKey` and `requestSigningKey`. Before the first backend release, set the same randomly generated signing key of at least 32 bytes as `WADE_RAG_SIGNING_KEY` in Supabase. Set `WADE_RAG_API_URL` to the selected stack's HTTP API URL before enabling hybrid retrieval.
-- **Cutover.** Verify the AWS version and Edge Function while the hybrid switch is off. Set `WADE_WORKER_SCHEDULE=ENABLED` for the approved worker release and enable `wade_settings.rag_enabled` on the chosen project after the staging checks. Staging can run the same release scripts with isolated settings and the same packaged artifacts. If a smoke check fails, the scripts restore the prior Firebase version or Lambda alias and, if updated, the previous Edge source. Additive database migrations stay applied. Disable `rag_enabled` to restore the browser indexing and keyword answering path during recovery.
+Before the first backend release, make sure `WADE_RAG_SIGNING_KEY` in Supabase matches the `requestSigningKey` in AWS Secrets Manager. Verify the production Supabase connection, AWS credits and concurrency. The release applies pending database migrations, which remain applied even if a later runtime rollback is needed. Verify the Lambda and Edge Function while `rag_enabled` is off, then set `WADE_RAG_API_URL` to the deployed API URL before enabling hybrid retrieval. On the first release there is no earlier Lambda version to restore; the prior Edge source and Firebase version remain the rollback baselines.

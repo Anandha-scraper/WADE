@@ -3,44 +3,18 @@ name: Deploy backend
 on:
   push:
     branches: [main, deploy-backend]
-  pull_request:
-    branches: [deploy-backend]
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: wade-backend-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  group: wade-backend-${{ github.ref }}
   # Keep queued releases in order without cancelling an active rollback.
   queue: max
 
 jobs:
-  promote:
-    name: Reconcile backend promotion
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.WADE_PROMOTION_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        id: app
-        with:
-          client-id: ${{ vars.WADE_PROMOTION_CLIENT_ID }}
-          private-key: ${{ secrets.WADE_PROMOTION_APP_KEY }}
-          permission-contents: read
-          permission-pull-requests: write
-      - run: node .github/scripts/promotion.mjs reconcile backend
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          WADE_PROMOTION_BOT: ${{ vars.WADE_PROMOTION_BOT }}
-
   check:
-    name: Backend promotion check
-    if: github.event_name == 'pull_request'
+    name: Backend checks
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -56,7 +30,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --prefix backend
       - run: npm run --prefix backend check && npm run --prefix backend build
-      - run: node --test .github/scripts/promotion.test.mjs
+      - run: node --test .github/scripts/prune-runs.test.mjs
       - run: npx --yes deno@2.9.9 check --no-lock --node-modules-dir=none supabase/functions/wade/index.ts
       - run: npx --yes deno@2.9.9 test --no-lock --node-modules-dir=none supabase/functions/wade
       - run: |
@@ -69,31 +43,10 @@ jobs:
           WADE_TEST_SUPABASE_SERVICE_KEY="$(jq -er '.SERVICE_ROLE_KEY' <<< "$local_status")" npm run --prefix backend test
       - run: pipx run --spec aws-sam-cli==1.175.0 sam validate --lint --template-file infra/backend.yml
 
-  gate:
-    name: Deployment gate
-    if: github.event_name == 'push' && github.ref == 'refs/heads/deploy-backend' && vars.WADE_BACKEND_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      deploy: ${{ steps.gate.outputs.deploy }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - run: node .github/scripts/promotion.mjs gate backend
-        id: gate
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WADE_PROMOTION_BOT: ${{ vars.WADE_PROMOTION_BOT }}
-
   build:
     name: Build backend release
-    needs: gate
-    if: needs.gate.outputs.deploy == 'true'
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/deploy-backend'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -166,7 +119,6 @@ jobs:
   prune:
     name: Prune old backend deployment runs
     needs: deploy
-    if: success() && vars.WADE_PRUNE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -176,6 +128,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node .github/scripts/promotion.mjs prune backend
+      - run: node .github/scripts/prune-runs.mjs backend
         env:
           GH_TOKEN: ${{ github.token }}
