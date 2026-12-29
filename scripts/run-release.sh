@@ -22,7 +22,7 @@ case "$component" in
     export WADE_FIREBASE_ACCOUNT=${WADE_FIREBASE_ACCOUNT:-anandhakumarandev@gmail.com}
     gcloud_command=${WADE_GCLOUD_COMMAND:-gcloud}
     command -v "$gcloud_command" >/dev/null || { printf 'Install and sign in to the Google Cloud CLI.\n' >&2; exit 1; }
-    "$gcloud_command" auth application-default print-access-token >/dev/null
+    "$gcloud_command" auth print-access-token --account="$WADE_FIREBASE_ACCOUNT" >/dev/null
     npx --yes firebase-tools@15.39.0 hosting:sites:list --project "$WADE_FIREBASE_PROJECT" --account "$WADE_FIREBASE_ACCOUNT" --non-interactive >/dev/null
     npm ci
     npm run lint
@@ -30,7 +30,7 @@ case "$component" in
     npm run build:hosting
     printf '%s\n' "$GITHUB_SHA" > out/wade-release.txt
     export WADE_FIREBASE_TOKEN
-    WADE_FIREBASE_TOKEN=$("$gcloud_command" auth application-default print-access-token)
+    WADE_FIREBASE_TOKEN=$("$gcloud_command" auth print-access-token --account="$WADE_FIREBASE_ACCOUNT")
     bash scripts/release-frontend.sh
     ;;
   backend)

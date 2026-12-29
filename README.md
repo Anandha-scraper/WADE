@@ -58,7 +58,7 @@ bash scripts/deploy.sh frontend
 
 Each command fetches the latest GitHub `main`, freezes that commit in a temporary checkout, runs local checks, deploys only the chosen component, verifies it, and then updates `deploy-backend` or `deploy-frontend` to that exact commit. Your checkout and its uncommitted changes are untouched. The commands never force-push. If the deployment succeeds but the branch push fails, follow the printed recovery instructions instead of redeploying. Avoid simultaneous deployments of the same component.
 
-Before the first use, install Node.js 22.16 or newer, npm, Git, curl, and jq, and configure GitHub access for fetching and pushing. For frontend releases, install the Google Cloud CLI, run `gcloud auth application-default login`, and make sure that identity has access to Firebase Hosting in `wade-rag`. Set the production Supabase **publishable** key in your shell:
+Before the first use, install Node.js 22.16 or newer, npm, Git, curl, and jq, and configure GitHub access for fetching and pushing. For frontend releases, install the Google Cloud CLI, run `gcloud auth login`, and make sure that identity has access to Firebase Hosting in `wade-rag`. Set the production Supabase **publishable** key in your shell:
 
 ```sh
 export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='<production publishable key>'
