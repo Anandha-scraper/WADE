@@ -18,3 +18,10 @@
 /backend/node_modules
 /backend/dist/
 /infra/.aws-sam/
+
+# Local research datasets, model cache, environments and results
+/.venv/
+/research/data/
+/research/models/
+/research/results/
+/research/**/__pycache__/
