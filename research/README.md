@@ -6,6 +6,8 @@ Phase R1 fixed the local study design and documented the remaining work. See the
 
 Phase R2 has a [verifier decision and validation handoff](docs/r2-verifier-decision.md). The local probes and readiness checks are complete. Human reviews and independent verifier confirmation remain pending.
 
+Phase R3 has a [runner handoff](docs/r3-runner-handoff.md) for the local comparison CLI, checkpoint and validation-only screening. The authored fixture exercises the integration. The reviewed pilot and final manifest require a validated verifier and a pinned common generator.
+
 ## Setup and repeat the local checks
 
 From the repository root, with Python 3.14, x86-64 Linux and internet access:

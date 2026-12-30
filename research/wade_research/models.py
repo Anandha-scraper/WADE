@@ -11,14 +11,18 @@ MODELS = {
 
 
 class LocalModel:
-    def __init__(self, kind: str):
+    def __init__(self, kind: str, *, threads=None):
         repository, revision, weight = MODELS[kind]
         root = snapshot_download(repo_id=repository, revision=revision,
                                  allow_patterns=['tokenizer.json', weight])
         self.tokenizer = Tokenizer.from_file(f'{root}/tokenizer.json')
         self.tokenizer.enable_truncation(max_length=512)
         self.tokenizer.enable_padding()
-        self.session = ort.InferenceSession(f'{root}/{weight}', providers=['CPUExecutionProvider'])
+        options = ort.SessionOptions()
+        if threads is not None:
+            options.intra_op_num_threads = threads
+        self.session = ort.InferenceSession(f'{root}/{weight}', sess_options=options,
+                                            providers=['CPUExecutionProvider'])
         self.kind = kind
 
     def infer(self, items):

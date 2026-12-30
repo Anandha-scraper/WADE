@@ -13,6 +13,8 @@ from typing import Callable, Sequence
 CANDIDATE_LIMIT = 20
 EVIDENCE_LIMIT = 7
 MAX_CORRECTIONS = 2
+RRF_K = 60
+_NO_QUERY = object()
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,13 @@ class Verification:
     score: float | None = None
 
 
+@dataclass(frozen=True)
+class Generation:
+    text: str
+    input_tokens: int | None
+    output_tokens: int | None
+
+
 @dataclass
 class Run:
     arm: str
@@ -43,6 +52,10 @@ class Run:
     retries: int = 0
     elapsed_ms: float = 0
     error: str | None = None
+    error_stage: str | None = None
+    stage_ms: dict[str, float] = field(default_factory=dict)
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 def unique(documents: Sequence[Document]) -> list[Document]:
@@ -55,7 +68,7 @@ def unique(documents: Sequence[Document]) -> list[Document]:
     return result
 
 
-def reciprocal_rank_fusion(*lists: Sequence[Document], k: int = 60,
+def reciprocal_rank_fusion(*lists: Sequence[Document], k: int = RRF_K,
                            limit: int = EVIDENCE_LIMIT) -> list[Document]:
     scores: dict[str, float] = {}
     docs: dict[str, Document] = {}
@@ -72,23 +85,34 @@ def run_arm(arm: str, question: str, choices: Sequence[str], *,
             rerank: Callable[[str, Sequence[Document]], Sequence[Document]],
             verify: Callable[[str, Sequence[Document]], Verification],
             correct_queries: Callable[[str], Sequence[str]],
-            generate: Callable[[str, Sequence[str], Sequence[Document]], str]) -> Run:
+            generate: Callable[[str, Sequence[str], Sequence[Document]], str | Generation]) -> Run:
     if arm not in ('dense', 'hybrid', 'corrective'):
         raise ValueError(f'Unknown arm: {arm}')
     start = monotonic()
     result = Run(arm=arm, status='error')
+    stage = None
+
+    def timed(name, operation, *args, **kwargs):
+        nonlocal stage
+        stage = name
+        started = monotonic()
+        try:
+            return operation(*args, **kwargs)
+        finally:
+            result.stage_ms[name] = result.stage_ms.get(name, 0) + (monotonic() - started) * 1000
+
     try:
         def retrieve(query: str) -> list[Document]:
-            semantic = unique(dense(query))[:CANDIDATE_LIMIT]
+            semantic = unique(timed('dense', dense, query))[:CANDIDATE_LIMIT]
             if arm == 'dense':
                 return semantic[:EVIDENCE_LIMIT]
             fused_limit = CANDIDATE_LIMIT if arm == 'corrective' else EVIDENCE_LIMIT
-            lexical = unique(keyword(query))[:CANDIDATE_LIMIT]
-            return reciprocal_rank_fusion(semantic, lexical, limit=fused_limit)
+            lexical = unique(timed('keyword', keyword, query))[:CANDIDATE_LIMIT]
+            return timed('fusion', reciprocal_rank_fusion, semantic, lexical, limit=fused_limit)
 
         def safe_rerank(documents: Sequence[Document]) -> list[Document]:
             allowed = {d.id: d for d in documents}
-            ranked = list(rerank(question, documents))
+            ranked = list(timed('rerank', rerank, question, documents))
             if any(d.id not in allowed or allowed[d.id] != d for d in ranked):
                 raise ValueError('Reranker returned evidence outside the candidate set')
             return unique(ranked)[:EVIDENCE_LIMIT]
@@ -96,7 +120,7 @@ def run_arm(arm: str, question: str, choices: Sequence[str], *,
         def check_evidence(documents: Sequence[Document]) -> Verdict:
             result.evidence_ids = [doc.id for doc in documents]
             result.verdict = None
-            verification = verify(question, documents)
+            verification = timed('verify', verify, question, documents)
             if not isinstance(verification, Verification) or not isinstance(verification.verdict, Verdict):
                 raise ValueError('Verifier returned an invalid verdict')
             if verification.verdict == Verdict.SUPPORTED and not documents:
@@ -109,7 +133,15 @@ def run_arm(arm: str, question: str, choices: Sequence[str], *,
             evidence = safe_rerank(evidence)
             verdict = check_evidence(evidence)
             if verdict != Verdict.SUPPORTED:
-                for query in islice(correct_queries(question), MAX_CORRECTIONS):
+                queries = timed('rewrite', lambda: islice(correct_queries(question), MAX_CORRECTIONS))
+                seen = {' '.join(question.casefold().split())}
+                while (query := timed('rewrite', next, queries, _NO_QUERY)) is not _NO_QUERY:
+                    if not isinstance(query, str) or not query.strip():
+                        raise ValueError('Invalid corrective query')
+                    key = ' '.join(query.casefold().split())
+                    if key in seen:
+                        continue
+                    seen.add(key)
                     result.retries += 1
                     evidence = safe_rerank(unique([*evidence, *retrieve(query)]))
                     verdict = check_evidence(evidence)
@@ -122,7 +154,11 @@ def run_arm(arm: str, question: str, choices: Sequence[str], *,
         if not evidence:
             result.status = 'abstained'
             return result
-        answer = generate(question, choices, evidence)
+        answer = timed('generate', generate, question, choices, evidence)
+        if isinstance(answer, Generation):
+            result.input_tokens = answer.input_tokens
+            result.output_tokens = answer.output_tokens
+            answer = answer.text
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError('Generator returned an invalid answer')
         result.answer = answer
@@ -131,6 +167,8 @@ def run_arm(arm: str, question: str, choices: Sequence[str], *,
         # Do not persist exception text: providers can include prompts or secrets.
         result.status = 'error'
         result.error = type(exc).__name__
+        result.error_stage = stage
     finally:
         result.elapsed_ms = round((monotonic() - start) * 1000, 2)
+        result.stage_ms = {name: round(duration, 2) for name, duration in result.stage_ms.items()}
     return result

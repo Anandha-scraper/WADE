@@ -4,7 +4,7 @@
 
 **No. The local research foundation is implemented; the research comparison and application integration are unfinished.**
 
-This status was checked against the local files and tests on 30 December 2026 during Phase R2. Refresh it at the start of each phase. An implementation task, passing unit tests, a successful experiment, a deployment, and a verified live feature are different completion states.
+This status was checked against the local files and tests on 30 December 2026 during Phase R3. Refresh it at the start of each phase. An implementation task, passing unit tests, a successful experiment, a deployment, and a verified live feature are different completion states.
 
 | Deliverable | Verified status |
 | --- | --- |
@@ -17,8 +17,9 @@ This status was checked against the local files and tests on 30 December 2026 du
 | Team validation worksheet | 30 blinded examples prepared; **0 fully reviewed rows** at this checkpoint |
 | R1 research protocol and gap audit | Complete. Local SQLite BM25 chosen. [Protocol](research/docs/r1-protocol.md) and [audit](research/docs/r1-gap-audit.md) |
 | R2 verifier decision and validation | Local probes and review audit complete. Insufficient evidence to enable a verifier. [R2 decision and validation handoff](research/docs/r2-verifier-decision.md) |
+| R3 comparison runner and freeze | Local fixture, checkpoint and validation screening tools available. The reviewed pilot and experiment freeze are pending. [R3 runner handoff](research/docs/r3-runner-handoff.md) |
 | Local capacity pilot | 10 questions, 30 passages; embedding plus reranking p50 397.6 ms, observed p95 840.4 ms |
-| Automated research checks | 20 tests passed in R2 |
+| Automated research checks | 27 tests passed in R3 |
 | Actual matched three-arm accuracy comparison | Not run |
 | Course-PDF study | Waiting for user-provided study material and reviewed questions |
 | Validated full-support/contradiction verifier | Pending |
@@ -95,7 +96,7 @@ The upcoming milestone is a defensible matched comparison in about ten days, ahe
 | --- | --- | --- | --- |
 | R1 — research audit and protocol | Day 1 | Complete | Scope, protocol, implementation gaps and reproducibility checks documented |
 | R2 — human review and verifier validation | Days 1–4 | Independent checks complete. Waiting for team labels and confirmation | Reviewed validation evidence and defensible verifier decision recorded |
-| R3 — complete runner and freeze experiment | Days 4–6 | Prototype exists | Connected runner, realistic pilot and frozen pre-test manifest ready |
+| R3 — complete runner and freeze experiment | Days 4–6 | Runner and resume checks complete. Review, real verifier, generator and pilot pending | Connected runner, realistic pilot and frozen pre-test manifest ready |
 | R4 — matched evaluation and PDF study | Days 6–9 | Pending | Paired results, failure log, audits and statistics produced; PDF reported separately |
 | R5 — review package | Day 10 | Pending | Evidence-backed report and presentation ready, with limitations and remaining work |
 | D1 — local model service | After review milestone | Pending | Authenticated bounded local service passes relevant tests |
@@ -253,5 +254,8 @@ After an explicit owner-initiated deployment, verify that component's actual liv
   - `unittest discover -s research/tests -v` passed 20 checks, including gate outcomes, review integrity and independent confirmation guards. Both NLI probes failed the wrong-scope check. Retain them as experimental candidates and keep the live gate disabled.
   - R2 remains open. The team must complete and adjudicate the blinded worksheet before the initial diagnostic. A full-support decision also needs separate reviewed validation groups and a fixed end-to-end evidence check. R3 and held-out testing have not started in this phase.
   - Follow-up check before publishing the research branch. The worksheet still had 30 blank rows with matching IDs, references and evidence. All 20 automated tests passed again. The branch carries source and summarized evidence. The worksheet, construction key, private scores, model weights and raw results stay in the local worktree.
+- R3 independent work, 30 December 2026. Added the [R3 runner handoff](research/docs/r3-runner-handoff.md), local comparison CLI, paired corpus constructor, alternate-support screening and audit intake, stage timings and a manifest-bound SQLite checkpoint. `comparison fixture` ran six authored case/arm combinations with real local retrieval and fixture-only verification and generation. A second invocation loaded all six from the checkpoint. The 27 automated checks passed, including an interrupted-arm resume and isolation of removed support.
+  - `comparison validation-screen --full-background --questions 4` screened four draft validation questions against 10,446 cleaned training support passages. The separate R3 worksheet has 447 rows, including four designated passages. `comparison audit-check` verified the draft corpora and found all four group reviews pending. The local screen and audit reports are `research/results/r3-validation-screen-full.json` and `research/results/r3-withholding-audit.json`.
+  - `comparison pilot` remains blocked before scoring. R2 still has 0 completed reviews. A validated verifier and pinned common generator are unavailable. Review the R3 draft cases, then run the reviewed validation pilot when both real adapters are available. The final sample size and held-out manifest remain pending.
 
 Add later phase evidence here. Do not turn pending boxes into completed claims based only on a previous chat summary.

@@ -7,6 +7,25 @@ sub = parser.add_subparsers(dest='command', required=True)
 sub.add_parser('fetch-sciq')
 sub.add_parser('audit-splits')
 sub.add_parser('retrieval-smoke')
+comparison = sub.add_parser('comparison')
+comparison_modes = comparison.add_subparsers(dest='mode', required=True)
+comparison_modes.add_parser('status')
+comparison_modes.add_parser('pilot')
+fixture = comparison_modes.add_parser('fixture')
+fixture.add_argument('--checkpoint', type=Path, default=Path('research/results/r3-fixture.sqlite3'))
+screen = comparison_modes.add_parser('validation-screen')
+screen.add_argument('--output', type=Path, default=Path('research/results/r3-validation-screen.json'))
+screen.add_argument('--questions', type=int, default=4)
+background = screen.add_mutually_exclusive_group()
+background.add_argument('--background-limit', type=int, default=512)
+background.add_argument('--full-background', action='store_true')
+audit_template = comparison_modes.add_parser('audit-template')
+audit_template.add_argument('--screen', type=Path, required=True)
+audit_template.add_argument('--output', type=Path, required=True)
+audit_check = comparison_modes.add_parser('audit-check')
+audit_check.add_argument('--screen', type=Path, required=True)
+audit_check.add_argument('--reviews', type=Path, required=True)
+audit_check.add_argument('--output', type=Path, required=True)
 audit = sub.add_parser('review-audit')
 audit.add_argument('--sheet', type=Path, default=Path('research/data/validation-review.csv'))
 audit.add_argument('--key', type=Path)
@@ -40,6 +59,27 @@ args = parser.parse_args()
 root = Path('research/data/sciq')
 if args.command == 'fetch-sciq':
     fetch(root)
+elif args.command == 'comparison':
+    from .comparison import print_summary, readiness, run_fixture, run_screen
+    sheet = Path('research/data/validation-review.csv')
+    try:
+        if args.mode == 'fixture':
+            print_summary(run_fixture(args.checkpoint))
+        elif args.mode == 'validation-screen':
+            limit = None if args.full_background else args.background_limit
+            print_summary(run_screen(root, sheet, args.output, args.questions, limit))
+        elif args.mode == 'audit-template':
+            from .withholding_review import create_template
+            print_summary(create_template(args.screen, args.output))
+        elif args.mode == 'audit-check':
+            from .withholding_review import audit
+            print_summary(audit(root, sheet, args.screen, args.reviews, args.output))
+        else:
+            print_summary(readiness(sheet))
+            if args.mode == 'pilot':
+                parser.exit(2, 'Matched pilot pending: connect a validated verifier and a pinned common generator.\n')
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
 elif args.command == 'review-audit':
     from .review import audit_initial
     audit_initial(root, args.sheet, args.scores, args.output, args.key)
