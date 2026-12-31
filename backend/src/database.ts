@@ -34,6 +34,10 @@ export function database(url: string, key: string, deadline?: AbortSignal) {
     async ownsVault(actor: string, subject: string) {
       return Boolean(value(await db.from("wade_subjects").select("id").eq("user_id", actor).eq("id", subject).maybeSingle()));
     },
+    async hasLaptopAcknowledgement(actor: string, version: string) {
+      return Boolean(value(await db.from("wade_laptop_acknowledgements").select("version")
+        .eq("user_id", actor).eq("version", version).maybeSingle()));
+    },
     async evidenceIndex(actor: string, subject: string) {
       return value(await db.from("wade_files").select("rag_model").eq("user_id", actor).eq("subject_id", subject)
         .eq("status", "Ready").order("rag_model", { ascending: false, nullsFirst: false }).limit(1).maybeSingle());

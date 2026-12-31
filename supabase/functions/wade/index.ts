@@ -1,6 +1,7 @@
 import { embeddingRequestLimit } from "../_shared/embedding-contract.ts";
 import { internalEmbeddings } from "./embeddings.ts";
 import { groundAnswer, groundingInstructions, keywordAlternatives, missingAnswer, type Candidate } from "../_shared/grounding.ts";
+import { laptopConsentVersion } from "../_shared/laptop-consent.ts";
 import { signRagRequest } from "../_shared/rag-signature.ts";
 import { workspaceOrigins } from "./origins.ts";
 import { RequestError, structuredAnswer, validateKey } from "./providers.ts";
@@ -148,6 +149,21 @@ async function getChat(actor: string, id: string) {
     })) };
 }
 
+async function laptopAcknowledgement(actor: string, record: boolean, version: unknown) {
+  const acknowledgements = db.from("wade_laptop_acknowledgements");
+  if (record) {
+    if (version !== laptopConsentVersion) {
+      throw new RequestError(409, "The laptop inference acknowledgement has changed. Refresh and review it again.");
+    }
+    value(await acknowledgements.upsert({ user_id: actor, version }, {
+      onConflict: "user_id,version", ignoreDuplicates: true,
+    }));
+  }
+  const acknowledgement = value(await acknowledgements.select("acknowledged_at")
+    .eq("user_id", actor).eq("version", laptopConsentVersion).maybeSingle());
+  return { version: laptopConsentVersion, acknowledgedAt: acknowledgement?.acknowledged_at ?? null };
+}
+
 async function ask(actor: string, payload: Record<string, unknown>) {
   const subject = uuid(payload.subjectId);
   const chatId = payload.chatId ? uuid(payload.chatId) : null;
@@ -230,6 +246,9 @@ async function invoke(req: Request, actor: string, email: string) {
 
   if (action === "load") return snapshot(actor, email, value(await db.rpc("wade_claim_owner", { actor })));
   if (action === "chat") return getChat(actor, uuid(payload.id));
+  if (action === "laptop_ack_status" || action === "laptop_acknowledge") {
+    return laptopAcknowledgement(actor, action === "laptop_acknowledge", payload.version);
+  }
   if (action === "ask") return ask(actor, payload);
   if (action === "accounts") return value(await db.rpc("wade_account_history", { actor, page_offset: Math.max(0, Number(payload.offset) || 0) }));
   if (action === "limits") return write(actor, action, payload);

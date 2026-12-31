@@ -4,7 +4,7 @@
 
 **No. The local research foundation is implemented; the research comparison and application integration are unfinished.**
 
-This status was checked against the local files and tests on 31 December 2026 during Phase D1 preparation. Refresh it at the start of each phase. An implementation task, passing unit tests, a successful experiment, a deployment, and a verified live feature are different completion states.
+This status was checked against the local files, tests and production release markers on 31 December 2026 during D2–D4 preparation. Refresh it at the start of each phase.
 
 | Deliverable | Verified status |
 | --- | --- |
@@ -26,7 +26,8 @@ This status was checked against the local files and tests on 31 December 2026 du
 | Course-PDF study | Waiting for user-provided study material and reviewed questions |
 | Validated full-support/contradiction verifier | Pending |
 | Laptop model service | Authenticated loopback reranker tested. Verifier and combined capacity pending. [D1 runbook](research/docs/d1-model-service-runbook.md) |
-| Secured tunnel and website integration | Pending |
+| Secured tunnel | Worker and local loopback smoke verified. Cloudflare account eligibility, provisioning and remote smoke pending. [D2–D4 handoff](research/docs/d2-d4-release-preparation.md#d2--private-cloudflare-bridge) |
+| Website integration | Optional backend gate and authenticated acknowledgement storage prepared. Verifier, async job flow, acknowledgement UI and connected checks pending. [D2–D4 handoff](research/docs/d2-d4-release-preparation.md#d3--corrective-answer-path-and-acknowledgement) |
 | Deployment of these research features | Not performed |
 
 The pilot excludes verification, generation, networking, concurrency and full-corpus indexing. It cannot establish production capacity. SQLite BM25 in the prototype differs from the hosted PostgreSQL keyword search; do not describe it as exact production parity.
@@ -103,9 +104,9 @@ The upcoming milestone is a defensible matched comparison in about ten days, ahe
 | R4 — matched evaluation and PDF study | Days 6–9 | Analysis tooling prepared. Frozen run and course material pending | Paired results, failure log, audits and statistics produced; PDF reported separately |
 | R5 — review package | Day 10 | Draft and demo prepared. Final results pending | Evidence-backed report and presentation ready, with limitations and remaining work |
 | D1 — local model service | After review milestone | Local reranker service tested. Validated verifier and combined capacity pending | Authenticated bounded local service passes relevant tests |
-| D2 — Cloudflare connection | After D1 | Pending | Current free/beta eligibility verified; authenticated path and outage behavior tested |
-| D3 — backend and frontend integration | After D2 | Pending | Consent, ownership, corrective gate and retry behavior pass end-to-end checks |
-| D4 — production readiness and release | After D3 | Pending | Release prepared; actual deployment requires owner initiation and subsequent live proof |
+| D2 — Cloudflare connection | After D1 | Worker package and local smoke verified. Account eligibility and remote smoke pending | Current free/beta eligibility verified; authenticated path and outage behavior tested |
+| D3 — backend and frontend integration | After D2 | Optional gate and acknowledgement storage prepared. Verifier, async jobs and frontend pending | Consent, ownership, corrective gate and retry behavior pass end-to-end checks |
+| D4 — production readiness and release | After D3 | Baseline audited and manual SHA check prepared. D2 and D3 gates remain open | Release prepared; actual deployment requires owner initiation and subsequent live proof |
 
 R1 satisfied its gate. The R2 worksheet passed integrity checks, with all 30 rows still awaiting human labels. The local NLI probes both falsely accepted a wrong-scope example. No full-support verifier or threshold is approved. R4's course-PDF subsection needs your study material. Keep held-out outcomes outside method selection.
 
@@ -264,5 +265,8 @@ After an explicit owner-initiated deployment, verify that component's actual liv
 - R5 preparation, 31 December 2026. Added the [review report and package](research/docs/r5-review-report.md), with the presentation outline, demo script, paper/deck claim checklist and longer-study protocol. Rechecked the Review 1 deck. The original paper remains unavailable, so the checklist flags paper sections to verify later. The offline rehearsal ran the split audit, local retrieval smoke and authored checkpoint. It recovered all six fixture outcomes, confirmed withholding abstention, rejected the fixture at the R4 reporting gate and passed all 30 tests. Evidence is local at `research/results/r5-rehearsal-4ppt19m3/rehearsal.json`. The original worksheet still has 0 of 30 reviews complete. Final slides and claims that depend on the held-out comparison or course-PDF evidence remain pending.
 - D1 preparation, 31 December 2026. Added `model-service` token setup, serve and probe commands, a versioned loopback API and its [operator runbook](research/docs/d1-model-service-runbook.md). The real pinned reranker completed 30 sequential requests. In the four-request burst, three completed and one returned overload. Recorded model load, process memory and stage timings in the local `research/results/d1-reranker-capacity.json`. Verified a real inference deadline, recovery, token limits, a distinct unavailable-verifier response and the offline error after clean shutdown. All 39 tests passed.
   - D1 stays open until a validated verifier is integrated and both jobs have been measured together. The R2 worksheet had 0 completed reviews. D2 tunnel work and deployment are pending.
+- D2 preparation, 31 December 2026. Added the authenticated, bounded Worker bridge in `cloudflare/model-bridge/`. Node Worker tests and Wrangler dry-run packaging passed. The real loopback smoke rejected invalid authentication, reranked an authored question, and returned the expected pending-verifier response. Cloudflare account access, provisioning and the connected smoke remain pending. [Operator handoff](research/docs/d2-d4-release-preparation.md)
+- D3 preparation, 31 December 2026. Added the optional corrective gate and an authenticated Edge acknowledgement API with versioned, service-role-only persistence. The local Postgres 18 migration check covered grants, RLS, replay and account deletion. The backend passed eight checks, with the credentialed integration test skipped. The worksheet still has 0 of 30 complete reviews. Verifier integration, the widened reranking pool, async jobs, the acknowledgement UI and end-to-end validation remain open.
+- D4 preparation, 31 December 2026. Added `--inspect` and `--expect-sha` to `scripts/deploy.sh`, with five release wrapper checks passing. GitHub main and both deployment branches, Firebase's public marker and the live Lambda all report the same existing SHA. Supabase Edge v6 is active and the public gateway and Edge reject unauthenticated answer requests. The frontend lint, typecheck and static export, backend typecheck and build, nine Edge tests and 39 research tests passed. See the [release runbook](research/docs/d2-d4-release-preparation.md#d4--manual-release-and-live-verification) for the release order and remaining prerequisites. D4 includes post-deployment verification and is the final phase.
 
 Add later phase evidence here. Do not turn pending boxes into completed claims based only on a previous chat summary.

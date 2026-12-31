@@ -2,9 +2,11 @@ import { embeddingVersion } from "../../supabase/functions/_shared/embedding-con
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
 import { groundAnswer, groundingInstructions, missingAnswer } from "../../supabase/functions/_shared/grounding.ts";
+import { laptopConsentVersion } from "../../supabase/functions/_shared/laptop-consent.ts";
 import { RequestError, structuredAnswer } from "../../supabase/functions/wade/providers.ts";
 import type { Database } from "./database.ts";
 import type { Embed } from "./embedding.ts";
+import type { CorrectiveGate } from "./corrective.ts";
 
 export const askInput = z.object({
   actor: z.uuid(),
@@ -41,10 +43,31 @@ function safeError(error: unknown) {
 
 export function answerWorkflow(
   db: Pick<Database, "settings" | "ownsVault" | "evidenceIndex" | "credential" |
-    "reserveEmbedding" | "retrieve" | "reserveGeneration" | "recordGeneration">,
+    "reserveEmbedding" | "retrieve" | "reserveGeneration" | "recordGeneration" | "hasLaptopAcknowledgement">,
   embed: Embed,
   generate = structuredAnswer,
+  gate?: CorrectiveGate,
 ) {
+  async function checkGateAccess(input: z.infer<typeof askInput>) {
+    if (gate?.signal?.aborted) throw new RequestError(504, "Evidence check was cancelled or timed out. Try again.");
+    if (!await db.ownsVault(input.actor, input.subjectId)) throw new RequestError(404, "Vault unavailable.");
+    if (gate && !await db.hasLaptopAcknowledgement(input.actor, laptopConsentVersion)) {
+      throw new RequestError(409, "Acknowledge laptop inference before sending course material.");
+    }
+    if (gate?.signal?.aborted) throw new RequestError(504, "Evidence check was cancelled or timed out. Try again.");
+  }
+
+  async function retrieveFromVault(input: z.infer<typeof askInput>, question: string) {
+    const index = await db.evidenceIndex(input.actor, input.subjectId);
+    if (!index) return [];
+    let vector = null;
+    if (index.rag_model === embeddingVersion) {
+      await db.reserveEmbedding(input.actor, Buffer.byteLength(question));
+      [vector] = await embed([question]);
+    }
+    return db.retrieve(input.actor, input.subjectId, question, vector);
+  }
+
   const retrieve = createStep({
     id: "authorized-vault-retrieval",
     inputSchema: askInput,
@@ -53,17 +76,10 @@ export function answerWorkflow(
       try {
         const settings = await db.settings();
         if (!settings.rag_enabled) throw new RequestError(503, "Hybrid retrieval is unavailable.");
-        if (!await db.ownsVault(input.actor, input.subjectId)) throw new RequestError(404, "Vault unavailable.");
+        await checkGateAccess(input);
         if (input.funding === "shared" && !settings.shared_open) throw new RequestError(403, "Shared model access is closed.");
         await db.credential(input.actor, input.funding, input.model);
-        const index = await db.evidenceIndex(input.actor, input.subjectId);
-        if (!index) return { input, candidates: [] };
-        let vector = null;
-        if (index.rag_model === embeddingVersion) {
-          await db.reserveEmbedding(input.actor, Buffer.byteLength(input.question));
-          [vector] = await embed([input.question]);
-        }
-        const candidates = await db.retrieve(input.actor, input.subjectId, input.question, vector);
+        const candidates = await retrieveFromVault(input, input.question);
         return { input, candidates };
       } catch (error) {
         return safeError(error);
@@ -76,9 +92,18 @@ export function answerWorkflow(
     outputSchema: output,
     execute: async ({ inputData: result }) => {
       if ("error" in result) return result;
-      const { input, candidates } = result;
-      if (candidates.length === 0) return { answer: missingAnswer, model: "No model called" };
+      const { input } = result;
       try {
+        const candidates = gate
+          ? await gate.assess({
+            question: input.question,
+            candidates: result.candidates,
+            checkAccess: () => checkGateAccess(input),
+            retrieve: (question) => retrieveFromVault(input, question),
+          })
+          : result.candidates;
+        if (gate) await checkGateAccess(input);
+        if (candidates.length === 0) return { answer: missingAnswer, model: "No model called" };
         const credential = await db.credential(input.actor, input.funding, input.model);
         const reservation = await db.reserveGeneration(input.actor, input.funding, input.model);
         const generated = await generate(credential.key, credential.model, groundingInstructions, JSON.stringify({

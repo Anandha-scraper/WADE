@@ -1,0 +1,12 @@
+{
+  "name": "wade-model-bridge",
+  "main": "./worker.mjs",
+  "compatibility_date": "2026-12-31",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vpc_services": [
+    { "binding": "WADE_MODEL_ORIGIN", "service_id": "SET_VPC_SERVICE_ID" }
+  ]
+}
