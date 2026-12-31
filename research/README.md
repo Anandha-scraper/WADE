@@ -12,6 +12,8 @@ Phase R4 has an [evaluation handoff](docs/r4-evaluation-handoff.md) for generati
 
 Phase R5 has a [review report and package](docs/r5-review-report.md) with the presentation outline, local demo, paper and deck checklist, and longer-study protocol. The package uses recorded prototype evidence and leaves the held-out results pending.
 
+Phase D1 has a [local model service runbook](docs/d1-model-service-runbook.md). The pinned reranker passed authenticated loopback and capacity checks. The verifier and combined capacity check remain pending.
+
 ## Setup and repeat the local checks
 
 From the repository root, with Python 3.14, x86-64 Linux and internet access:
@@ -45,6 +47,6 @@ The research core has dense, fused hybrid, and verifier-gated corrective control
 
 The split audit removes exact normalized cross-split question and support overlap, preserving the test set; semantic duplicates and alternative support still need review. Corpus construction indexes support text only, not questions, answers or options. Fixed option order is derived from question and seed. Reserve test cases until the validation protocol and sample size are frozen. Audit support-withheld examples for alternate supporting passages before calling them unsupported. Keep all errors and timeouts in the results. Report answerable accuracy with abstentions and errors counted as incorrect, coverage and audited unsupported-answer rate, plus retrieval recall, gate errors, latency and paired comparisons when data permits. Never invent missing labels.
 
-Next: complete team review, choose and calibrate an independent full-support/contradiction verifier, connect the real isolated retrieval and a single common answer generator, freeze a matched sample and configuration, run the three arms, and audit answers. The course-PDF check is separate and awaits user-provided material. The laptop service, authenticated Cloudflare tunnel, user acknowledgement, offline retry behavior, end-to-end testing and manual production deployment are later work after the review milestone. No current code here enables those features.
+Next: complete team review, choose and calibrate an independent full-support/contradiction verifier, connect the real isolated retrieval and a single common answer generator, freeze a matched sample and configuration, run the three arms, and audit answers. The course-PDF check awaits user-provided material. D1 can finish the local verifier integration after validation. The authenticated tunnel, application integration and manual production deployment are later phases.
 
 Before real Groq calls, verify privately that the previous credential was revoked and its replacement is ready in WADE. Keep credentials out of chat and Git. The commands above run locally.

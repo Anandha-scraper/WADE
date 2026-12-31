@@ -7,6 +7,16 @@ sub = parser.add_subparsers(dest='command', required=True)
 sub.add_parser('fetch-sciq')
 sub.add_parser('audit-splits')
 sub.add_parser('retrieval-smoke')
+service = sub.add_parser('model-service')
+service_modes = service.add_subparsers(dest='service_mode', required=True)
+service_token = service_modes.add_parser('init-token')
+service_serve = service_modes.add_parser('serve')
+service_probe = service_modes.add_parser('probe')
+for action in (service_token, service_serve, service_probe):
+    action.add_argument('--token-file', type=Path, required=True)
+for action in (service_serve, service_probe):
+    action.add_argument('--port', type=int)
+service_probe.add_argument('--benchmark', type=Path)
 comparison = sub.add_parser('comparison')
 comparison_modes = comparison.add_subparsers(dest='mode', required=True)
 comparison_modes.add_parser('status')
@@ -70,6 +80,31 @@ args = parser.parse_args()
 root = Path('research/data/sciq')
 if args.command == 'fetch-sciq':
     fetch(root)
+elif args.command == 'model-service':
+    import asyncio
+    import json
+    from .model_service import PORT, ServiceError, create_token_file, serve
+
+    port = getattr(args, 'port', None)
+    if port is None:
+        port = PORT
+    if not 1 <= port <= 65535:
+        parser.error('Choose a TCP port from 1 to 65535')
+    try:
+        if args.service_mode == 'init-token':
+            create_token_file(args.token_file)
+            print('Created private service token file.')
+        elif args.service_mode == 'serve':
+            serve(port, args.token_file)
+        else:
+            from .service_probe import probe
+            print(json.dumps(asyncio.run(probe(port, args.token_file, args.benchmark)), indent=2))
+    except FileExistsError:
+        parser.exit(2, 'Model service: token file already exists. Choose a fresh path to rotate it.\n')
+    except OSError:
+        parser.exit(2, 'Model service: local file or loopback binding unavailable.\n')
+    except (ValueError, ServiceError) as exc:
+        parser.exit(2, f'Model service: {exc}\n')
 elif args.command == 'comparison':
     from .comparison import print_summary, readiness, run_fixture, run_screen
     sheet = Path('research/data/validation-review.csv')

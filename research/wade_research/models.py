@@ -11,12 +11,15 @@ MODELS = {
 
 
 class LocalModel:
-    def __init__(self, kind: str, *, threads=None):
+    def __init__(self, kind: str, *, threads=None, truncate=True, local_files_only=False):
         repository, revision, weight = MODELS[kind]
         root = snapshot_download(repo_id=repository, revision=revision,
-                                 allow_patterns=['tokenizer.json', weight])
+                                 allow_patterns=['tokenizer.json', weight], local_files_only=local_files_only)
         self.tokenizer = Tokenizer.from_file(f'{root}/tokenizer.json')
-        self.tokenizer.enable_truncation(max_length=512)
+        if truncate:
+            self.tokenizer.enable_truncation(max_length=512)
+        else:
+            self.tokenizer.no_truncation()
         self.tokenizer.enable_padding()
         options = ort.SessionOptions()
         if threads is not None:
@@ -26,12 +29,14 @@ class LocalModel:
         self.kind = kind
 
     def infer(self, items):
-        encodings = self.tokenizer.encode_batch(items)
+        return self.infer_encoded(self.tokenizer.encode_batch(items))
+
+    def infer_encoded(self, encodings, *, run_options=None):
         arrays = {'input_ids': np.asarray([x.ids for x in encodings], dtype=np.int64),
                   'attention_mask': np.asarray([x.attention_mask for x in encodings], dtype=np.int64),
                   'token_type_ids': np.asarray([x.type_ids for x in encodings], dtype=np.int64)}
         inputs = {item.name: arrays[item.name] for item in self.session.get_inputs()}
-        output = self.session.run(None, inputs)[0]
+        output = self.session.run(None, inputs, run_options=run_options)[0]
         if self.kind == 'embedder':
             mask = arrays['attention_mask'][..., None]
             vectors = (output * mask).sum(axis=1) / np.maximum(mask.sum(axis=1), 1)
