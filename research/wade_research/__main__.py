@@ -26,6 +26,17 @@ audit_check = comparison_modes.add_parser('audit-check')
 audit_check.add_argument('--screen', type=Path, required=True)
 audit_check.add_argument('--reviews', type=Path, required=True)
 audit_check.add_argument('--output', type=Path, required=True)
+evaluation = sub.add_parser('evaluation')
+evaluation_modes = evaluation.add_subparsers(dest='mode', required=True)
+evaluation_audit = evaluation_modes.add_parser('audit-template')
+evaluation_report = evaluation_modes.add_parser('report')
+for action in (evaluation_audit, evaluation_report):
+    action.add_argument('--manifest', type=Path, required=True)
+    action.add_argument('--checkpoint', type=Path, required=True)
+evaluation_audit.add_argument('--passages', type=Path, required=True)
+evaluation_audit.add_argument('--output', type=Path, required=True)
+evaluation_report.add_argument('--audit', type=Path)
+evaluation_report.add_argument('--output-dir', type=Path, required=True)
 audit = sub.add_parser('review-audit')
 audit.add_argument('--sheet', type=Path, default=Path('research/data/validation-review.csv'))
 audit.add_argument('--key', type=Path)
@@ -80,6 +91,19 @@ elif args.command == 'comparison':
                 parser.exit(2, 'Matched pilot pending: connect a validated verifier and a pinned common generator.\n')
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
+elif args.command == 'evaluation':
+    import json
+    import sqlite3
+    from .evaluation import audit_template, report
+
+    try:
+        if args.mode == 'audit-template':
+            summary = {'audit_rows': audit_template(args.manifest, args.checkpoint, args.passages, args.output)}
+        else:
+            summary = report(args.manifest, args.checkpoint, args.output_dir, args.audit)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        parser.error(str(exc))
+    print(json.dumps(summary, indent=2))
 elif args.command == 'review-audit':
     from .review import audit_initial
     audit_initial(root, args.sheet, args.scores, args.output, args.key)

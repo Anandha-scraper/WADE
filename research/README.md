@@ -8,6 +8,8 @@ Phase R2 has a [verifier decision and validation handoff](docs/r2-verifier-decis
 
 Phase R3 has a [runner handoff](docs/r3-runner-handoff.md) for the local comparison CLI, checkpoint and validation-only screening. The authored fixture exercises the integration. The reviewed pilot and final manifest require a validated verifier and a pinned common generator.
 
+Phase R4 has an [evaluation handoff](docs/r4-evaluation-handoff.md) for generating the evidence worksheet and analyzing a real frozen checkpoint. Held-out execution and the separate course-PDF study remain pending.
+
 ## Setup and repeat the local checks
 
 From the repository root, with Python 3.14, x86-64 Linux and internet access:

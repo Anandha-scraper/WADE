@@ -12,6 +12,13 @@ from .pipeline import Run, run_arm
 ARMS = ('dense', 'hybrid', 'corrective')
 
 
+def parse_option(answer):
+    if not isinstance(answer, str):
+        return None
+    match = re.fullmatch(r'\s*([A-Da-d])[.)]?\s*', answer)
+    return match.group(1).upper() if match else None
+
+
 def run_matched(cases, adapters_for_case):
     """Build common adapters from an opaque case ID, then score each arm.
 
@@ -62,9 +69,9 @@ def iter_matched(cases, adapters_for_case, *, completed=(), on_start=None):
                         result = Run(arm=arm, status='error', error=type(exc).__name__, error_stage='setup')
                 correct = False
                 if result.status == 'answered':
-                    match = re.fullmatch(r'\s*([A-Da-d])[.)]?\s*', result.answer)
-                    if match:
-                        correct = match.group(1).upper() == case['correct_letter']
+                    option = parse_option(result.answer)
+                    if option:
+                        correct = option == case['correct_letter']
                     else:
                         result.status = 'error'
                         result.error = 'InvalidOption'
