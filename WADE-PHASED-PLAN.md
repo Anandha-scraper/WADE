@@ -4,7 +4,7 @@
 
 **No. The local research foundation is implemented; the research comparison and application integration are unfinished.**
 
-This status was checked against the local files and tests on 30 December 2026 during Phase R4 preparation. Refresh it at the start of each phase. An implementation task, passing unit tests, a successful experiment, a deployment, and a verified live feature are different completion states.
+This status was checked against the local files and tests on 31 December 2026 during Phase R5 preparation. Refresh it at the start of each phase. An implementation task, passing unit tests, a successful experiment, a deployment, and a verified live feature are different completion states.
 
 | Deliverable | Verified status |
 | --- | --- |
@@ -19,8 +19,9 @@ This status was checked against the local files and tests on 30 December 2026 du
 | R2 verifier decision and validation | Local probes and review audit complete. Insufficient evidence to enable a verifier. [R2 decision and validation handoff](research/docs/r2-verifier-decision.md) |
 | R3 comparison runner and freeze | Local fixture, checkpoint and validation screening tools available. The reviewed pilot and experiment freeze are pending. [R3 runner handoff](research/docs/r3-runner-handoff.md) |
 | R4 audit and reporting | Analysis and audit tooling prepared. Held-out execution awaits the frozen R3 manifest. [R4 evaluation handoff](research/docs/r4-evaluation-handoff.md) |
+| R5 review package | Evidence-backed draft, presentation outline, local demo, claim checklist and longer-study protocol prepared. Final results await R4. [Review package](research/docs/r5-review-report.md) |
 | Local capacity pilot | 10 questions, 30 passages; embedding plus reranking p50 397.6 ms, observed p95 840.4 ms |
-| Automated research checks | 30 tests passed during R4 preparation |
+| Automated research checks | 30 tests passed in the R5 rehearsal |
 | Actual matched three-arm accuracy comparison | Not run |
 | Course-PDF study | Waiting for user-provided study material and reviewed questions |
 | Validated full-support/contradiction verifier | Pending |
@@ -99,7 +100,7 @@ The upcoming milestone is a defensible matched comparison in about ten days, ahe
 | R2 — human review and verifier validation | Days 1–4 | Independent checks complete. Waiting for team labels and confirmation | Reviewed validation evidence and defensible verifier decision recorded |
 | R3 — complete runner and freeze experiment | Days 4–6 | Runner and resume checks complete. Review, real verifier, generator and pilot pending | Connected runner, realistic pilot and frozen pre-test manifest ready |
 | R4 — matched evaluation and PDF study | Days 6–9 | Analysis tooling prepared. Frozen run and course material pending | Paired results, failure log, audits and statistics produced; PDF reported separately |
-| R5 — review package | Day 10 | Pending | Evidence-backed report and presentation ready, with limitations and remaining work |
+| R5 — review package | Day 10 | Draft and demo prepared. Final results pending | Evidence-backed report and presentation ready, with limitations and remaining work |
 | D1 — local model service | After review milestone | Pending | Authenticated bounded local service passes relevant tests |
 | D2 — Cloudflare connection | After D1 | Pending | Current free/beta eligibility verified; authenticated path and outage behavior tested |
 | D3 — backend and frontend integration | After D2 | Pending | Consent, ownership, corrective gate and retry behavior pass end-to-end checks |
@@ -259,5 +260,6 @@ After an explicit owner-initiated deployment, verify that component's actual liv
   - `comparison validation-screen --full-background --questions 4` screened four draft validation questions against 10,446 cleaned training support passages. The separate R3 worksheet has 447 rows, including four designated passages. `comparison audit-check` verified the draft corpora and found all four group reviews pending. The local screen and audit reports are `research/results/r3-validation-screen-full.json` and `research/results/r3-withholding-audit.json`.
   - `comparison pilot` remains blocked before scoring. R2 still has 0 completed reviews. A validated verifier and pinned common generator are unavailable. Review the R3 draft cases, then run the reviewed validation pilot when both real adapters are available. The final sample size and held-out manifest remain pending.
 - R4 preparation, 30 December 2026. Added `evaluation audit-template` and `evaluation report` with the [R4 evaluation handoff](research/docs/r4-evaluation-handoff.md). The commands read a frozen SciQ checkpoint, preserve failure and incomplete-run counts, bind audits to outcomes, and report the prespecified paired statistics. The 30 automated checks passed. Tests used authored fixtures, and the held-out runner remains blocked by R2 review and verifier validation and the R3 pilot and freeze. Course-PDF study material and reviewed page evidence are still needed.
+- R5 preparation, 31 December 2026. Added the [review report and package](research/docs/r5-review-report.md), with the presentation outline, demo script, paper/deck claim checklist and longer-study protocol. Rechecked the Review 1 deck. The original paper remains unavailable, so the checklist flags paper sections to verify later. The offline rehearsal ran the split audit, local retrieval smoke and authored checkpoint. It recovered all six fixture outcomes, confirmed withholding abstention, rejected the fixture at the R4 reporting gate and passed all 30 tests. Evidence is local at `research/results/r5-rehearsal-4ppt19m3/rehearsal.json`. The original worksheet still has 0 of 30 reviews complete. Final slides and claims that depend on the held-out comparison or course-PDF evidence remain pending.
 
 Add later phase evidence here. Do not turn pending boxes into completed claims based only on a previous chat summary.
