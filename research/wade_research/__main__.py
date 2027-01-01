@@ -7,6 +7,17 @@ sub = parser.add_subparsers(dest='command', required=True)
 sub.add_parser('fetch-sciq')
 sub.add_parser('audit-splits')
 sub.add_parser('retrieval-smoke')
+sub.add_parser('local-demo')
+ai_audit = sub.add_parser('ai-review-audit')
+ai_audit.add_argument('--sheet', type=Path, default=Path('research/data/validation-review.csv'))
+ai_audit.add_argument('--annotations', type=Path, default=Path('research/data/validation-ai-review.csv'))
+benchmark = sub.add_parser('retrieval-benchmark')
+benchmark_modes = benchmark.add_subparsers(dest='benchmark_mode', required=True)
+benchmark_freeze = benchmark_modes.add_parser('freeze')
+benchmark_run = benchmark_modes.add_parser('run')
+for action in (benchmark_freeze, benchmark_run):
+    action.add_argument('--manifest', type=Path, required=True)
+benchmark_run.add_argument('--output', type=Path, required=True)
 service = sub.add_parser('model-service')
 service_modes = service.add_subparsers(dest='service_mode', required=True)
 service_token = service_modes.add_parser('init-token')
@@ -155,6 +166,28 @@ elif args.command == 'verifier-probe':
 elif args.command == 'retrieval-smoke':
     from .retrieval_smoke import run
     run(root)
+elif args.command == 'local-demo':
+    import json
+    from .local_demo import run
+    print(json.dumps(run(), indent=2))
+elif args.command == 'ai-review-audit':
+    import json
+    from .ai_review import audit
+    try:
+        print(json.dumps(audit(args.sheet, args.annotations), indent=2))
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+elif args.command == 'retrieval-benchmark':
+    import json
+    from .retrieval_benchmark import freeze, run
+    try:
+        if args.benchmark_mode == 'freeze':
+            report = freeze(root, args.manifest)
+        else:
+            report = run(root, args.manifest, args.output)
+        print(json.dumps(report, indent=2))
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
 elif args.command == 'score-review':
     from .score_review import run
     run(args.sheet, args.output)

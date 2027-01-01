@@ -2,6 +2,8 @@
 
 This is an isolated research prototype. It does not change the hosted WADE app, configure a tunnel, deploy models, or produce a matched accuracy comparison. Do not put private course documents or keys into this directory's tracked files.
 
+The [local demo and research report](docs/local-completion-report.md) documents the separate AI evidence review, frozen SciQ designated-passage retrieval benchmark, and commands for the controlled local demo.
+
 Phase R1 fixed the local study design and documented the remaining work. See the [research protocol](docs/r1-protocol.md) and [implementation and source audit](docs/r1-gap-audit.md).
 
 Phase R2 has a [verifier decision and validation handoff](docs/r2-verifier-decision.md). The local probes and readiness checks are complete. Human reviews and independent verifier confirmation remain pending.

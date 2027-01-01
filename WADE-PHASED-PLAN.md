@@ -2,9 +2,9 @@
 
 ## Is the plan complete?
 
-**No. The local research foundation is implemented; the research comparison and application integration are unfinished.**
+The local demo and report are complete. The original matched answer study and production corrective integration remain open.
 
-This status was checked against the local files, tests and production release markers on 31 December 2026 during D2–D4 preparation. Refresh it at the start of each phase.
+The local milestone was checked on 1 January 2027. The latest production release marker check in this handoff was on 31 December 2026. Refresh the relevant evidence at the start of each phase.
 
 | Deliverable | Verified status |
 | --- | --- |
@@ -15,6 +15,7 @@ This status was checked against the local files, tests and production release ma
 | Local GTE embeddings and MiniLM reranker | Successfully ran on the laptop CPU |
 | Independent answerability candidate | Ran locally; uncalibrated, inadequate by itself for full support and contradiction checking |
 | Team validation worksheet | 30 blinded examples prepared; **0 fully reviewed rows** at this checkpoint |
+| Local demo and report | 30 separate AI-reviewed cases, a frozen SciQ retrieval benchmark, and a controlled demo. [Local research report](research/docs/local-completion-report.md) |
 | R1 research protocol and gap audit | Complete. Local SQLite BM25 chosen. [Protocol](research/docs/r1-protocol.md) and [audit](research/docs/r1-gap-audit.md) |
 | R2 verifier decision and validation | Local probes and review audit complete. Insufficient evidence to enable a verifier. [R2 decision and validation handoff](research/docs/r2-verifier-decision.md) |
 | R3 comparison runner and freeze | Local fixture, checkpoint and validation screening tools available. The reviewed pilot and experiment freeze are pending. [R3 runner handoff](research/docs/r3-runner-handoff.md) |
@@ -268,5 +269,6 @@ After an explicit owner-initiated deployment, verify that component's actual liv
 - D2 preparation, 31 December 2026. Added the authenticated, bounded Worker bridge in `cloudflare/model-bridge/`. Node Worker tests and Wrangler dry-run packaging passed. The real loopback smoke rejected invalid authentication, reranked an authored question, and returned the expected pending-verifier response. Cloudflare account access, provisioning and the connected smoke remain pending. [Operator handoff](research/docs/d2-d4-release-preparation.md)
 - D3 preparation, 31 December 2026. Added the optional corrective gate and an authenticated Edge acknowledgement API with versioned, service-role-only persistence. The local Postgres 18 migration check covered grants, RLS, replay and account deletion. The backend passed eight checks, with the credentialed integration test skipped. The worksheet still has 0 of 30 complete reviews. Verifier integration, the widened reranking pool, async jobs, the acknowledgement UI and end-to-end validation remain open.
 - D4 preparation, 31 December 2026. Added `--inspect` and `--expect-sha` to `scripts/deploy.sh`, with five release wrapper checks passing. GitHub main and both deployment branches, Firebase's public marker and the live Lambda all report the same existing SHA. Supabase Edge v6 is active and the public gateway and Edge reject unauthenticated answer requests. The frontend lint, typecheck and static export, backend typecheck and build, nine Edge tests and 39 research tests passed. See the [release runbook](research/docs/d2-d4-release-preparation.md#d4--manual-release-and-live-verification) for the release order and remaining prerequisites. D4 includes post-deployment verification and is the final phase.
+- Local demo and report milestone, 1 January 2027. A separate, blinded Codex review covered all 30 validation rows using evidence references and written reasons. It recorded 15 full-support judgments, 14 without full support, and one uncertain. The human worksheet stayed unchanged. The frozen 100-question SciQ retrieval benchmark found the designated passage in the top seven on 97 dense, 98 hybrid, and 99 reranked queries. The repeat reproduced every ranking. The controlled local demo answered with two citations on complete evidence and abstained on partial and conflicting evidence. All 41 research checks passed. The [local report](research/docs/local-completion-report.md) has reproduction steps and limits. Verifier approval, the original matched answer study, the live tunnel, and deployment stay pending.
 
 Add later phase evidence here. Do not turn pending boxes into completed claims based only on a previous chat summary.
